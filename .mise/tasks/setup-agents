@@ -33,34 +33,49 @@ setup_vscode() {
 
 # Claude Code plugin marketplaces to register.
 #   format: "<marketplace-source>"  (GitHub owner/repo, git URL, or local path)
-# Every marketplace must be listed, including Anthropic's own — none are
-# registered by default.
+# None are registered by default. agent-accelerator is the only one: it also
+# re-publishes the external plugins below at a pinned commit.
 CLAUDE_MARKETPLACES=(
-    "affaan-m/ECC"                        # "everything claude code"
     "acefei/agent-accelerator"
-    "anthropics/claude-plugins-official"  # Claude Code's official marketplace
 )
 
 # Claude Code plugins to install.
 #   format: "<plugin>@<marketplace-name>"
+# The marketplace name comes from its marketplace.json, NOT from the repo name.
 CLAUDE_PLUGINS=(
-    "ecc@ecc"
     "accelerator-core@agent-accelerator"
     "accelerator-loops@agent-accelerator"
-    "mattpocock-skills@claude-plugins-official"
+    "mattpocock-skills@agent-accelerator"  # re-published from mattpocock/skills
+    "simple-english@agent-accelerator"     # re-published from AminBlg/SimpleEnglish
+    "gh-skills@agent-accelerator"          # re-published from cli/cli (gh, gh-skill)
 )
 
-# Skill packs installed via `gh skill` (preview) rather than as plugins.
-# A pack available both ways belongs in one list or the other, never both —
-# installing twice gives you every skill twice. One doc per plugin under docs/.
-#   format: "<source>"  (GitHub owner/repo or git URL)
-CLAUDE_SKILLS=(
-    "cli/cli"             # https://github.com/cli/cli/tree/trunk/skills (gh, gh-skill)
-)
+# mise's npm backend installs @anthropic-ai/claude-code without running the
+# package's postinstall, so the platform-native binary is never downloaded.
+# `claude` is then on PATH but exits 1 with "claude native binary not
+# installed", and every Claude step below is skipped on a fresh machine.
+# Running the postinstall the error message names repairs it.
+# Returns 0 when claude is runnable afterwards.
+ensure_claude_runnable() {
+    claude --version &>/dev/null && return 0
+    command -v claude &>/dev/null || return 1
+
+    local where postinstall
+    where=$(mise where "npm:@anthropic-ai/claude-code" 2>/dev/null) || return 1
+    postinstall="$where/node_modules/@anthropic-ai/claude-code/install.cjs"
+    [[ -f "$postinstall" ]] || return 1
+
+    echo "Claude Code is installed but not runnable; running its postinstall"
+    node "$postinstall" >/dev/null 2>&1 \
+        || mise exec -- node "$postinstall" >/dev/null 2>&1 \
+        || true
+
+    claude --version &>/dev/null
+}
 
 setup_claude() {
     # Run it, don't just look for it — a shim can exist with no working binary.
-    if ! claude --version &>/dev/null; then
+    if ! ensure_claude_runnable; then
         echo "Claude Code CLI not available or not runnable, skipping Claude setup"
         return 0
     fi
@@ -108,19 +123,6 @@ setup_claude() {
         claude plugin install "$plugin" \
             || echo "Plugin install failed for $plugin, continuing"
     done
-
-    if [[ ${#CLAUDE_SKILLS[@]} -gt 0 ]] && command -v gh &>/dev/null; then
-        # `gh skill` is a preview command; `--all` needs a recent gh, and mise
-        # won't re-resolve an already-installed "latest".
-        mise upgrade gh &>/dev/null || true
-
-        local skill_source
-        for skill_source in "${CLAUDE_SKILLS[@]}"; do
-            echo "Installing Claude skill pack: $skill_source"
-            gh skill install "$skill_source" --all --agent claude-code --scope user --force \
-                || echo "Skill install failed for $skill_source, continuing"
-        done
-    fi
 }
 
 setup_vscode

@@ -37,12 +37,26 @@ dotfiles/
 │   └── vscode/             # settings.json, keybindings.json, extensions.txt
 ├── utility/                # Scripts symlinked to ~/.local/bin
 ├── templates/              # Cloud-init and Docker starter files
-├── docs/                   # Reference docs (git aliases, fzf, worktrees, skill workflow)
+├── docs/                   # Reference docs (git aliases, fzf, worktrees, secrets)
 └── .mise/tasks/            # One executable script per setup-* task
 ```
 
 Two mise files, on purpose: `config/mise/tools.toml` is your **global** config
 (tools available in every directory), `mise.toml` holds this repo's **tasks**.
+
+## Secrets
+
+Tokens live in one sops-encrypted JSON file, with age as the key. The store is
+safe to commit; the key is not, and lives outside every repo.
+
+```bash
+secrets init                  # create the key; it makes you confirm the backup
+secrets set GITHUB_TOKEN      # prompts, input hidden
+secrets exec -- claude        # only that process sees the values
+```
+
+`secrets exec` reads the store directly, so nothing is injected into your shell
+just by entering a directory. Full reference: [docs/secrets.md](docs/secrets.md).
 
 ## Philosophy
 
@@ -127,22 +141,25 @@ mise run bootstrap          # all of them, in parallel
 ## AI agent settings
 
 `mise run setup-agents` sets up Claude Code and VSCode together. To change which
-marketplaces, plugins, or skill packs you get, edit the lists at the top of
+marketplaces or plugins you get, edit the lists at the top of
 `.mise/tasks/setup-agents`.
 
 ### Claude Code plugins
 
-What each one is for, and what it costs you in context:
+All of them come from one marketplace, [`acefei/agent-accelerator`](https://github.com/acefei/agent-accelerator),
+which re-publishes the external plugins at a pinned commit. What each one is for, and what
+it costs you in context:
 
 | Plugin | For | Context |
 | --- | --- | --- |
-| `ecc` | Breadth: reviewers, build fixers and language patterns for most stacks | **~24k tok** |
 | `mattpocock-skills` | Idea → spec → tickets → implementation, with grilling up front | ~1.2k tok |
 | `accelerator-core` | Speak replies aloud; safe remote work over SSH | ~190 tok |
 | `accelerator-loops` | Long jobs that run to a checkable finish line | ~150 tok |
+| `simple-english` | ASD-STE100 writing skill + the `simple-english` output style | ~150 tok |
+| `gh-skills` | `gh` and `gh-skill` skills from `cli/cli` | ~90 tok |
 
-That context cost is paid in **every** session. `ecc` alone is most of it — run
-`claude plugin details <plugin>` for the current figure before leaving it enabled.
+That context cost is paid in **every** session — run `claude plugin details <plugin>`
+for the current figure before you add a plugin.
 
 **VSCode** — settings, keybindings, and `extensions.txt` in `agents/vscode/`.
 
