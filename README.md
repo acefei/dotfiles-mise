@@ -184,21 +184,20 @@ already have keeps its text and gets one `@import` line for the repo file.
 ### Pi Coding Agent (NVIDIA NIM)
 
 [Pi](https://github.com/earendil-works/pi) comes from `config/mise/tools.toml` (`mise install`).
-The Pi step seeds `~/.pi/agent/settings.json` and `pi-fff.json` once from `agents/pi/`, installs the
-extensions, and tests every model in `enabledModels` when a key is available. Pi rewrites its settings
+The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, installs the
+extensions, and tests every NVIDIA model that Pi lists when a key is available. Pi rewrites its settings
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | `defaultModel` | `nvidia/nemotron-3-ultra-550b-a55b` | The largest free model (550B, 1M context) |
-| `enabledModels` | the two free Nemotron models of build.nvidia.com (Ultra and Super VL), `moonshotai/kimi-k3.1-pro`, and `minimaxai/minimax-m3.1-flash` | Cycle with Ctrl+P |
+| `enabledModels` | `nvidia/*`: every NVIDIA model Pi lists, built in or from `models.json` | Cycle with Ctrl+P; follows Pi's catalog when Pi updates |
 | `defaultThinkingLevel` | `high` | Pi's default is `medium` |
 
-NVIDIA serves `moonshotai/kimi-k3.1-pro`, but Pi's built-in catalog does not list it yet. Pi
-then uses it as a custom model id: it prints `No models match pattern` at start, and Ctrl+P does
-not cycle to it. `--model nvidia/moonshotai/kimi-k3.1-pro` and the model tests work. The warning
-goes away when Pi's catalog has the model.
+NVIDIA serves `moonshotai/kimi-k3.1-pro`, but Pi's built-in catalog does not list it. The seeded
+`models.json` defines it (see [Extra models](#extra-models-modelsjson)). It answers slowly on the free
+tier: 42 s, 80 s and 113 s for one word in three tests, against about 1 s for Nemotron, so the 180 s test limit is close.
 
 Pi sends no thinking parameter to NVIDIA models (checked with a local test server: the request
 is the same at `medium` and `high`), so the level changes what Pi shows and allows, not the
@@ -211,8 +210,10 @@ The key comes from one of two places:
   it. The first `secrets init` makes you type `BACKED-UP`, so this step needs a terminal.
 
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
-with a 180 s limit where `timeout` exists. They test the models in your effective `~/.pi/agent/settings.json`,
-print `PASS` or `FAIL` per model, and fail if one model fails; with no key they are skipped. Run Pi with the
+with a 180 s limit where `timeout` exists. They test every model in `pi --list-models nvidia`,
+print `PASS` or `WARN`/`FAIL` with the seconds each took, and fail if the default model fails or is not listed,
+or if a model of `models.json` is not listed or the file is not valid JSON. Any other model that fails is only a
+warning, because a free-tier model sometimes times out. With no key they are skipped. Run Pi with the
 stored key: `secrets exec -- pi`.
 
 #### Extensions
@@ -230,6 +231,35 @@ inside Pi, so read a package before you raise its version.
 
 All except the `pi-fff` seed run with their defaults. npm 11 holds back the install script of the
 dependency `@ast-grep/cli`; Pi still starts. In Pi, `/lens-tools` shows which tools `pi-lens` found.
+
+#### Extra models (`models.json`)
+
+Pi knows a fixed catalog of models per provider (`pi --list-models nvidia`), and `enabledModels` can only pick
+from it. `~/.pi/agent/models.json` adds models the catalog lacks. The task seeds it once from
+`agents/pi/models.json`, like `settings.json`; to take a new seed from the repo, delete the file and run the
+task again.
+
+Use `models.json` when:
+
+| Situation | Symptom | What to put in it |
+| --- | --- | --- |
+| The provider serves a model that Pi's catalog lacks (Kimi K3.1 Pro on NVIDIA) | `Warning: No models match pattern "..."` at start, and Ctrl+P skips it | A `models` entry on that provider |
+| You run your own endpoint (Ollama, LM Studio, vLLM, a proxy) | The model is in no provider's list | A new provider with `baseUrl`, `api` and `models` |
+| Pi's numbers for a built-in model are wrong (context size, output limit, thinking) | Pi cuts or refuses requests | A `modelOverrides` entry (see Pi's `models.md`) |
+
+Do not use it for a model that `pi --list-models <provider>` already lists: that model needs no entry, and `nvidia/*`
+in `enabledModels` already enables it.
+
+To add a model that NVIDIA serves:
+
+1. Check that NVIDIA serves it: `curl -s https://integrate.api.nvidia.com/v1/models | jq -r '.data[].id'`.
+2. Find its limits. Pi's own entry for the same model under another provider gives a first guess
+   (`NVIDIA_API_KEY=dummy MOONSHOT_API_KEY=dummy pi --list-models | grep kimi`). NVIDIA's real limit is in the
+   validation error of a request with a huge `max_tokens` (Kimi K3.1 Pro: "Max tokens must not exceed 1048576").
+3. Add the entry on the `nvidia` provider and set only what you know: `id`, `name`, `reasoning`, `input`,
+   `contextWindow`, `maxTokens`. Do not set `baseUrl` on a built-in provider: it would reroute every model of it.
+4. Open `/model` (Pi reloads the file), or run `pi --list-models nvidia | grep <id>`. If the warning is gone, Pi
+   knows the model.
 
 #### Lint config for pi-lens
 
