@@ -1,12 +1,12 @@
 # Herdr: the workspace for parallel agents
 
 [Herdr](https://herdr.dev) is a terminal workspace that shows many coding agents side by side and
-tells you which one waits for you. `mise run setup-herdr` runs after `setup-agents`. It copies
+tells you which one waits for you. The Herdr step of `mise run setup-agents` runs after the Claude Code and Pi steps. It copies
 `config/herdr/config.toml` to `~/.config/herdr/` once, checks it with `herdr config check`, and installs the
 Herdr integrations for Pi and Claude Code (a Pi extension and a Claude hook, so both report working,
 idle or blocked). Herdr rewrites its config (after the first-run screen it adds `onboarding = false`), so the
-file is a copy, not a link, and the task never overwrites it. To take new defaults from the repo, delete
-`~/.config/herdr/config.toml` and run the task again. A machine that still has the old link gets it replaced by a
+file is a copy, not a link, and the step never overwrites it. To take new defaults from the repo, delete
+`~/.config/herdr/config.toml` and run `mise run setup-agents` again. A machine that still has the old link gets it replaced by a
 copy of the current content, and the repo file is restored. You start Herdr yourself with `herdr`.
 
 | Key | Value | Why |
@@ -24,7 +24,7 @@ and `herdr --default-config` list every command and key.
 
 ## Conductor: the first space
 
-Herdr has no startup-layout setting, so `setup-herdr` links a small local plugin, `config/herdr/plugins/conductor/`
+Herdr has no startup-layout setting, so the Herdr step of `setup-agents` links a small local plugin, `config/herdr/plugins/conductor/`
 (`herdr plugin link`). Herdr runs the startup hook of a plugin once at every server start, after it restores the
 session. The hook does two things:
 
@@ -53,9 +53,9 @@ separate shells; its role tells it to start Pi there with the same `secrets get`
 
 | To | Do |
 | --- | --- |
-| Use it after `mise run setup-herdr` while Herdr runs | `herdr server stop`, then `herdr`. The hook runs at a server start, not when a plugin is linked or enabled |
+| Use it after `mise run setup-agents` while Herdr runs | `herdr server stop`, then `herdr`. The hook runs at a server start, not when a plugin is linked or enabled |
 | Change the role | Edit `config/herdr/plugins/conductor/conductor.md`. Pi reads it each time it starts |
 | Turn it off or on | `herdr plugin disable dotfiles.conductor` or `herdr plugin enable dotfiles.conductor`, while Herdr runs. It applies from the next start |
-| Move this repo | Run `mise run setup-herdr` again: it links the plugin from the new folder |
+| Move this repo | Run `mise run setup-agents` again: it links the plugin from the new folder |
 | Build it again | Stop Herdr, delete `~/.config/herdr/session.json` and `~/.config/herdr/session-snapshots/`, run `herdr`. This also forgets your other saved spaces |
 | See why it did not run | `herdr plugin log list --plugin dotfiles.conductor` |
