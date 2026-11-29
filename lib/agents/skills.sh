@@ -79,18 +79,31 @@ audit_add_children() {
     done
 }
 
+# The skills that the marketplace entry of a plugin declares ("./gh"). A plugin without a plugin.json of its own, like
+# gh-skills (strict: false), keeps its skills at its root and declares them only here.
+audit_marketplace_skills() {
+    local file="$HOME/.claude/plugins/marketplaces/${1#*@}/.claude-plugin/marketplace.json"
+    [[ -f "$file" ]] || return 0
+    jq -r --arg name "${1%@*}" '.plugins[]? | select(.name == $name) | .skills[]?' "$file" 2>/dev/null
+}
+
 audit_claude_plugins() {
     if ! command -v claude &>/dev/null || ! command -v jq &>/dev/null; then
         echo "claude or jq not found: Claude plugin skills are not audited"
         return 0
     fi
-    local id path manifest skill
+    local id path manifest skill declared
     while IFS=$'\t' read -r id path; do
         manifest="$path/.claude-plugin/plugin.json"
+        declared=$(audit_marketplace_skills "$id")
         if [[ -f "$manifest" ]] && [[ -n "$(jq -r '.skills[]? // empty' "$manifest")" ]]; then
             while IFS= read -r skill; do
                 audit_add_skill "claude-plugin:$id" "$path/${skill#./}"
             done < <(jq -r '.skills[]?' "$manifest")
+        elif [[ -n "$declared" ]]; then
+            while IFS= read -r skill; do
+                audit_add_skill "claude-plugin:$id" "$path/${skill#./}"
+            done <<<"$declared"
         else
             audit_add_children "claude-plugin:$id" "$path/skills"
         fi
