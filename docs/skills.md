@@ -9,7 +9,7 @@ already gets them from the `mattpocock-skills` plugin.
 
 ## Skill audit
 
-The last step lists a skill that is installed twice. It judges per agent, because an agent loads only its
+The skills step ends with an audit that lists a skill installed twice. It judges per agent, because an agent loads only its
 own folders (Claude: `~/.claude/skills` and enabled plugins; Pi: `~/.agents/skills` and Pi packages). It
 reports a skill name in two different folders for **one** agent, for example a standalone skill that a
 Claude plugin also ships. Symlinks to the same folder are not duplicates. The same skill once for Claude
