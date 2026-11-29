@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Startup hook of the conductor plugin. Herdr runs it once per server start, after it restores the session.
-# When the session has no space (the first start), it opens the "home" space on your home folder with a
-# "conductor" tab: Pi, to set up one space per code repo by chat. A restored session already has its
-# spaces, so then the hook adds nothing and never makes a second conductor.
+# Unless a tab named "conductor" already exists in the session, it opens the "home" space on your home folder
+# with a "conductor" tab: Pi, to set up one space per code repo by chat. A restored session that has the
+# conductor gets nothing, so a restart never makes a second one. It looks for the tab, not for an empty
+# session: when the TUI starts a session without a saved one, Herdr opens a startup workspace itself.
 #
 # Pi gets its role and its Herdr skill from Pi's own discovery, not from flags: Herdr resumes a restored Pi
 # with `pi --session <id>`, which drops every flag. The skill is a user-level skill that the skills step of
@@ -35,12 +36,17 @@ conductor_dir="${HERDR_PLUGIN_CONFIG_DIR:?}"
 install -d "$conductor_dir"
 ln -sf "${HERDR_PLUGIN_ROOT:?}/conductor.md" "$conductor_dir/AGENTS.md"
 
-# Fail closed: when the list cannot be read, or has an unexpected shape, stop. Reading it wrongly as "empty"
-# would put a second conductor in a restored session. The assignment (not a test) makes `set -e` see a failure.
-spaces=$(herdr workspace list | jq -e '.result.workspaces | arrays | length')
-if [[ "$spaces" -gt 0 ]]; then
-    exit 0
-fi
+# Fail closed: when a list cannot be read, or has an unexpected shape, stop. Reading it wrongly as "no conductor"
+# would add a second one. The assignments and the plain `jq -e` lines make `set -e` see a failure.
+workspaces=$(herdr workspace list)
+jq -e '.result.workspaces | arrays' <<<"$workspaces" >/dev/null
+for id in $(jq -r '.result.workspaces[] | (.workspace_id // .id)' <<<"$workspaces"); do
+    tabs=$(herdr tab list --workspace "$id")
+    jq -e '.result.tabs | arrays' <<<"$tabs" >/dev/null
+    if jq -e '.result.tabs[] | select(.label == "conductor")' <<<"$tabs" >/dev/null; then
+        exit 0
+    fi
+done
 
 created=$(herdr workspace create --cwd "$HOME" --label home)
 pane=$(jq -er '.result.root_pane.pane_id' <<<"$created")
