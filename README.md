@@ -22,7 +22,9 @@ dotfiles/
 ├── mise.toml                    # Tools, env vars, and simple tasks
 ├── install.sh                   # Fresh-machine bootstrap entry point
 ├── lib/
-│   ├── utils.sh                 # Shared bash helpers (is_mac, download, …)
+│   ├── utils.sh                 # Shared bash helpers (is_mac, download, run_steps, …)
+│   ├── shell.sh                 # Steps of setup-shell: bash 5+, completions
+│   ├── dotfiles.sh              # Steps of setup-dotfiles: utility, git, tmux, vim
 │   └── agents/                  # One file per agent step of setup-agents
 ├── shell/
 │   ├── profile                  # Interactive shell setup, sourced from ~/.bash_profile
@@ -81,7 +83,7 @@ often you change it. Examples, the include lines and the helper functions: [docs
 
 - **Add a tool**: one line in `config/mise/tools.toml`, then `mise install`.
 - **Add a task**: an executable `.mise/tasks/setup-foo` and its name in the `depends` list of `mise.toml`.
-- **Run tasks**: `mise tasks` lists them, `mise run setup-git` runs one, `mise run bootstrap` runs all.
+- **Run tasks**: `mise tasks` lists them, `mise run setup-dotfiles` runs one, `mise run bootstrap` runs all.
 
 Examples and the re-run rule: [docs/how-to.md](docs/how-to.md). Every tool and every setup task, with what it
 does and what it depends on: [docs/tools-and-tasks.md](docs/tools-and-tasks.md).
