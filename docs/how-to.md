@@ -35,6 +35,6 @@ Add the task to the table in [tools-and-tasks.md](tools-and-tasks.md) too.
 
 ```bash
 mise tasks                  # what's available
-mise run setup-git          # just one
+mise run setup-dotfiles     # just one
 mise run bootstrap          # all of them, in parallel
 ```

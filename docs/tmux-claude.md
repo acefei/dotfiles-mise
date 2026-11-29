@@ -49,5 +49,5 @@ tmux attach -t tx-myproj
   `claude -r` interactively to choose.
 - In-flight tool calls / pending state aren't preserved — you resume
   from the last saved message.
-- First boot after install: run `mise run setup-tmux` once so tpm and
+- First boot after install: run `mise run setup-dotfiles` once so tpm and
   the plugins land in `~/.tmux/plugins/`.
