@@ -1,6 +1,6 @@
 # secrets — local secret storage with sops + age
 
-`utility/secrets` keeps tokens in one sops-encrypted JSON file. `setup-utility`
+`utility/secrets` keeps tokens in one sops-encrypted JSON file. `setup-dotfiles`
 symlinks it onto your PATH.
 
 sops owns the file format, age owns the key. The script is the ergonomics: it

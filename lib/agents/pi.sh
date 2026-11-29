@@ -12,13 +12,15 @@ PI_PACKAGES=(
     "npm:context-mode@2.2.4"
 )
 
+# setup-agents runs a step without `set -e`, so each command that can fail returns on its own.
 pi_seed() {
-    install -d "$PI_AGENT_DIR"
-    copy_once "$PI_SEED" "$PI_AGENT_DIR/settings.json"
-    copy_once "$PI_SEED_DIR/pi-fff.json" "$PI_AGENT_DIR/pi-fff.json"
-    link_config "$PI_SEED_DIR/lint/ruff.toml" "$HOME/ruff.toml"
-    link_config "$PI_SEED_DIR/lint/shellcheckrc" "$HOME/.shellcheckrc"
-    link_config "$PI_SEED_DIR/lint/editorconfig" "$HOME/.editorconfig"
+    install -d "$PI_AGENT_DIR" || return 1
+    copy_once "$PI_SEED" "$PI_AGENT_DIR/settings.json" || return 1
+    copy_once "$PI_SEED_DIR/models.json" "$PI_AGENT_DIR/models.json" || return 1
+    copy_once "$PI_SEED_DIR/pi-fff.json" "$PI_AGENT_DIR/pi-fff.json" || return 1
+    link_config "$PI_SEED_DIR/lint/ruff.toml" "$HOME/ruff.toml" || return 1
+    link_config "$PI_SEED_DIR/lint/shellcheckrc" "$HOME/.shellcheckrc" || return 1
+    link_config "$PI_SEED_DIR/lint/editorconfig" "$HOME/.editorconfig" || return 1
 }
 
 pi_install_packages() {
@@ -48,52 +50,85 @@ pi_install_packages() {
     [[ -z "$failed" ]]
 }
 
-pi_check_models() {
+# The command prefix that gives pi the NVIDIA key (`secrets exec --`, or nothing when the key is in the environment),
+# and the time limit of one model test. Both are set by pi_models_testable.
+PI_RUN=()
+PI_LIMIT=()
+
+# Succeeds when the model tests can run. When they cannot, it says why and fails.
+pi_models_testable() {
     if [[ "${CI:-}" != "true" && "${PI_TEST_MODELS:-}" != "1" ]]; then
         echo "Model tests skipped (they call the NVIDIA API once per model). Run them with PI_TEST_MODELS=1."
-        return 0
+        return 1
     fi
-    local run=() limit=()
+    PI_RUN=()
+    PI_LIMIT=()
     if command -v timeout &>/dev/null; then
-        limit=(timeout 180)
+        PI_LIMIT=(timeout 180)
     elif command -v gtimeout &>/dev/null; then
-        limit=(gtimeout 180)
+        PI_LIMIT=(gtimeout 180)
     fi
-    local settings="$PI_AGENT_DIR/settings.json"
-    [[ -f "$settings" ]] || settings="$PI_SEED"
     if [[ -n "${NVIDIA_API_KEY:-}" ]]; then
         echo "Testing the configured NVIDIA models (key from the environment)..."
     elif command -v secrets &>/dev/null && secrets get NVIDIA_API_KEY &>/dev/null; then
         echo "Testing the configured NVIDIA models (key from the secrets store)..."
-        run=(secrets exec --)
+        PI_RUN=(secrets exec --)
     else
         echo "No NVIDIA_API_KEY in the environment or the secrets store, skipping the model tests."
         echo "Add one with: mise run setup-secrets"
-        return 0
+        return 1
     fi
     if ! command -v jq &>/dev/null; then
         echo "jq not installed, skipping the model tests"
-        return 0
+        return 1
     fi
+}
 
-    local model passed=0 failed=0 failures=""
-    while IFS= read -r model; do
+# Test each model ($1 and on) once. The models of enabledModels are the ones you use every day, so one that fails
+# is a real problem and fails the step.
+pi_test_models() {
+    local model passed=0 failed=0 failures="" start
+    echo "Models to test ($#):"
+    for model in "$@"; do
         echo "--- $model"
-        if ${run[@]+"${run[@]}"} ${limit[@]+"${limit[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null; then
-            echo "PASS $model"
+        start=$SECONDS
+        if ${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null; then
+            echo "PASS $model ($((SECONDS - start)) s)"
             passed=$((passed + 1))
         else
-            echo "FAIL $model"
+            echo "FAIL $model ($((SECONDS - start)) s)"
             failed=$((failed + 1))
             failures="$failures $model"
         fi
-    done < <(jq -r '.enabledModels[]' "$settings")
-
+    done
     echo "Model tests: $passed passed, $failed failed"
     if [[ $failed -gt 0 ]]; then
         echo "Failed:$failures" >&2
         return 1
     fi
+}
+
+# Test the models of enabledModels, as written there: the ones you cycle through with Ctrl+P.
+pi_check_models() {
+    pi_models_testable || return 0
+    local settings="$PI_AGENT_DIR/settings.json" models_json="$PI_AGENT_DIR/models.json" model models=()
+    [[ -f "$settings" ]] || settings="$PI_SEED"
+    if ! jq empty "$settings"; then
+        echo "$settings is not valid JSON" >&2
+        return 1
+    fi
+    if [[ -f "$models_json" ]] && ! jq empty "$models_json"; then
+        echo "$models_json is not valid JSON" >&2
+        return 1
+    fi
+    while IFS= read -r model; do
+        models+=("$model")
+    done < <(jq -r '.enabledModels[]?' "$settings")
+    if [[ ${#models[@]} -eq 0 ]]; then
+        echo "No enabledModels in $settings, so there is no model to test."
+        return 0
+    fi
+    pi_test_models "${models[@]}"
 }
 
 setup_pi() {
@@ -102,7 +137,7 @@ setup_pi() {
         return $?
     fi
     echo "Setting up the Pi coding agent ($(pi --version))..."
-    pi_seed
+    pi_seed || return 1
     pi_install_packages || return 1
     pi_check_models
 }

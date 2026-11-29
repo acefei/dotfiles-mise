@@ -1,5 +1,5 @@
 # Interactive shell setup. Sourced from ~/.bash_profile and ~/.bashrc by the
-# setup-bash task, which adds one `source` line and leaves the rest of those
+# setup-shell task, which adds one `source` line and leaves the rest of those
 # files to you.
 
 case $- in
