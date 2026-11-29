@@ -29,3 +29,16 @@ whether that pays for the input tokens depends on how much you write, and the pu
 
 A machine that already has `simple-english` keeps it, and keeps `"outputStyle": "simple-english:simple-english"` in
 `~/.claude/settings.json`. Remove both by hand: `claude plugin uninstall simple-english@agent-accelerator`.
+
+## Code Mode
+
+The seed `settings.json` sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `1`, so Claude Code starts sessions in
+[Code Mode](https://code.claude.com/docs/en/code-mode): Claude writes JavaScript that makes several tool calls in one step, and
+only the result enters the conversation. Each call inside the script still goes through your deny rules and hooks.
+
+It is experimental and may change in any release. It needs Claude Code 2.1.323 or newer and works only in an interactive terminal
+session on a Claude subscription or the Anthropic API: not with `-p`, the Agent SDK, Bedrock, Vertex or a gateway. Claude Code
+ignores the variable in a project's settings, and asks you to confirm before your first Code Mode session. To turn it off, set it to
+`0` in `~/.claude/settings.json`.
+
+The seed is copied once, so a machine that already has `~/.claude/settings.json` keeps its own file: add the variable there by hand.

@@ -1,7 +1,8 @@
 {
 	"model": "opus",
 	"env": {
-		"ANTHROPIC_MODEL": "claude-opus-4-8[1m]"
+		"ANTHROPIC_MODEL": "claude-opus-4-8[1m]",
+		"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
 	},
 	"theme": "light",
 	"autoUpdatesChannel": "latest",
