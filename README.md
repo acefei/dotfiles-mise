@@ -96,6 +96,7 @@ reports each step that failed, but always runs the audit last:
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
 | Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings, links `CLAUDE.md`, registers the marketplace, installs the plugins |
 | Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings and `models.json`, links the lint files, installs the extensions, tests the models |
+| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Claude Code and Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names |
 | Audit | `lib/agents/audit.sh` | Reports a skill installed twice for one agent |
 
@@ -117,6 +118,5 @@ Details for each agent:
 
 ```bash
 mise run bootstrap          # Full setup
-mise run setup-agents       # VSCode, Claude Code, Pi, skills, audit
-mise run setup-herdr        # Herdr config and integrations
+mise run setup-agents       # VSCode, Claude Code, Pi, Herdr, skills, audit
 ```

@@ -84,15 +84,14 @@ bootstrap
 ├── setup-tmux
 ├── setup-vim
 ├── setup-utility
-├── setup-agents ── setup-secrets ── setup-utility
-└── setup-herdr ── setup-agents
+└── setup-agents ── setup-secrets ── setup-utility
 ```
 
 Run one task with `mise run <name>`. Each task is safe to run again. Inside a task, `$MISE_PROJECT_ROOT` is this repo.
 
 | Task | What it does | Depends on |
 | --- | --- | --- |
-| `bootstrap` | Runs all the tasks below. It is defined in `mise.toml`; the others are scripts in `.mise/tasks/` | The eight tasks of the tree above |
+| `bootstrap` | Runs all the tasks below. It is defined in `mise.toml`; the others are scripts in `.mise/tasks/` | The seven tasks of the tree above |
 | `setup-bash` | Builds bash 5+ into `~/.local` when it is missing, and adds one `source` line for `shell/profile` to `~/.bash_profile` and `~/.bashrc` | None |
 | `setup-completions` | Builds `bash-completion` into `~/.local` when it is missing, downloads the git completion and `git-prompt.sh` for your git version, and writes the completions of `fzf`, `mise` and `gh` | None |
 | `setup-git` | Links `~/.gitignore_global`, and adds an `[include]` of the repo `gitconfig` to `~/.gitconfig` once (see [config-strategy.md](config-strategy.md)) | None |
@@ -100,7 +99,6 @@ Run one task with `mise run <name>`. Each task is safe to run again. Inside a ta
 | `setup-vim` | Links `~/.vimrc` and installs the plugins | None |
 | `setup-utility` | Links every script of `utility/` into `~/.local/bin` | None |
 | `setup-secrets` | Stores `NVIDIA_API_KEY` in the secrets store. In CI it does nothing, because the key stays in the environment; without a terminal, or when the key is already stored, it skips (see [the NVIDIA API key](pi.md#nvidia-api-key)) | `setup-utility` |
-| `setup-agents` | Runs the steps for VSCode, Claude Code, Pi, skills and the audit, then reports each step that failed (see the README) | `setup-secrets` |
-| `setup-herdr` | Copies the Herdr config once, checks it, and installs the Herdr integrations for Pi and Claude Code (see [herdr.md](herdr.md)) | `setup-agents` |
+| `setup-agents` | Runs the steps for VSCode, Claude Code, Pi, Herdr, skills and the audit, then reports each step that failed (see the README) | `setup-secrets` |
 
 To add a tool or a task, see [how-to.md](how-to.md).
