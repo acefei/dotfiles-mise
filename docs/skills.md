@@ -32,4 +32,4 @@ plugin you installed by hand is never touched.
 
 Each setup run applies the rules again, so a plugin you enable again is disabled again. To keep both copies, drop
 the plugin that is the twin from `CLAUDE_PLUGINS` (or the name from `RETIRED_SKILLS`). Two plugins that differ in
-content (two versions of `simple-english`) or that overlap in only some skills are reported, not changed.
+content (two versions of one plugin) or that overlap in only some skills are reported, not changed.
