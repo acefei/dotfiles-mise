@@ -37,7 +37,7 @@ Run Pi with the stored key: `secrets exec -- pi`.
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
 with a 180 s limit where `timeout` exists. They test every model in `pi --list-models nvidia`,
 print `PASS` or `WARN`/`FAIL` with the seconds each took, and fail if the default model fails or is not listed,
-or if a model of `models.json` is not listed or the file is not valid JSON. Any other model that fails is only a
+or if a model of `models.json` is not listed, or if `settings.json` or `models.json` is not valid JSON. Any other model that fails is only a
 warning, because a free-tier model sometimes times out. With no key they are skipped.
 
 ## Extensions

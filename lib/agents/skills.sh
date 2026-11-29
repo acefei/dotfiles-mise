@@ -207,7 +207,10 @@ audit_remove_retired_skills() {
             echo "Could not copy $entry to ~/.agents/removed-skills: not removing it" >&2
             continue
         fi
-        rm -rf "$entry"
+        if ! rm -rf "$entry"; then
+            echo "Could not remove $entry (a copy is in $backup)" >&2
+            continue
+        fi
         echo "Removed the standalone skill $name from $entry: the plugin ${twin#claude-plugin:} ships it."
         echo "  A copy is in $backup. The next setup removes it again; to keep it, drop $name from RETIRED_SKILLS."
         acted=0
