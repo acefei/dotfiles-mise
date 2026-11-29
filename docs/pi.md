@@ -11,8 +11,12 @@ repo, delete `~/.pi/agent/settings.json` and run the task again.
 | Setting | Value | Why |
 | --- | --- | --- |
 | `defaultModel` | `nvidia/nemotron-3-ultra-550b-a55b` | The largest free model (550B, 1M context) |
-| `enabledModels` | `nvidia/*`: every NVIDIA model Pi lists, built in or from `models.json` | Cycle with Ctrl+P; follows Pi's catalog when Pi updates |
+| `enabledModels` | `nvidia/**`: every NVIDIA model Pi lists, built in or from `models.json` | Cycle with Ctrl+P; follows Pi's catalog when Pi updates |
 | `defaultThinkingLevel` | `high` | Pi's default is `medium` |
+
+The pattern has two stars because most ids contain a slash (`moonshotai/kimi-k3.1-pro`), and Pi matches `enabledModels` with
+minimatch, where one `*` does not cross a slash. `nvidia/*` would enable only the five `nvidia/...` ids and leave Kimi out of
+Ctrl+P, without any warning.
 
 NVIDIA serves `moonshotai/kimi-k3.1-pro`, but Pi's built-in catalog does not list it. The seeded
 `models.json` defines it (see [Extra models](#extra-models-modelsjson)). It answers slowly on the free
@@ -71,7 +75,7 @@ Use `models.json` when:
 | You run your own endpoint (Ollama, LM Studio, vLLM, a proxy) | The model is in no provider's list | A new provider with `baseUrl`, `api` and `models` |
 | Pi's numbers for a built-in model are wrong (context size, output limit, thinking) | Pi cuts or refuses requests | A `modelOverrides` entry (see Pi's `models.md`) |
 
-Do not use it for a model that `pi --list-models <provider>` already lists: that model needs no entry, and `nvidia/*`
+Do not use it for a model that `pi --list-models <provider>` already lists: that model needs no entry, and `nvidia/**`
 in `enabledModels` already enables it.
 
 To add a model that NVIDIA serves:

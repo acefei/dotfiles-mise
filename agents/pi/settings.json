@@ -3,7 +3,7 @@
 	"defaultProvider": "nvidia",
 	"defaultModel": "nvidia/nemotron-3-ultra-550b-a55b",
 	"defaultThinkingLevel": "high",
-	"enabledModels": ["nvidia/*"],
+	"enabledModels": ["nvidia/**"],
 	"defaultTools": [
 		"+codemode"
 	]
