@@ -101,6 +101,6 @@ Run one task with `mise run <name>`. Each task is safe to run again. Inside a ta
 | `setup-utility` | Links every script of `utility/` into `~/.local/bin` | None |
 | `setup-secrets` | Stores `NVIDIA_API_KEY` in the secrets store. In CI it does nothing, because the key stays in the environment; without a terminal, or when the key is already stored, it skips (see [the NVIDIA API key](pi.md#nvidia-api-key)) | `setup-utility` |
 | `setup-agents` | Runs the steps for VSCode, Claude Code, Pi, skills and the audit, then reports each step that failed (see the README) | `setup-secrets` |
-| `setup-herdr` | Copies the Herdr config once, checks it, and installs the Herdr integrations for Pi and Claude Code (see [herdr.md](herdr.md)) | `setup-agents` |
+| `setup-herdr` | Copies the Herdr config once, checks it, installs the Herdr integrations for Pi and Claude Code, and links the conductor plugin that opens the first space (see [herdr.md](herdr.md)) | `setup-agents` |
 
 To add a tool or a task, see [how-to.md](how-to.md).

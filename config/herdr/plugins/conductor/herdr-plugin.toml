@@ -1,0 +1,9 @@
+id = "dotfiles.conductor"
+name = "Conductor"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+platforms = ["linux", "macos"]
+description = "On a start with no space, open the home space with a conductor tab that runs Pi with the Herdr skill."
+
+[[startup]]
+command = ["bash", "startup.sh"]

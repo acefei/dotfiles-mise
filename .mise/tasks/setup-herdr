@@ -36,4 +36,15 @@ for agent in pi claude; do
         echo "$agent not installed, skipping its Herdr integration"
     fi
 done
+
+# Herdr has no startup-layout setting. This plugin builds the first space; see docs/herdr.md.
+# Link by path: a plugin that is linked from another folder (the repo moved) is linked again.
+conductor="$MISE_PROJECT_ROOT/config/herdr/plugins/conductor"
+if herdr plugin list </dev/null | grep -qF "[local:$conductor"; then
+    echo "Herdr conductor plugin already linked"
+else
+    herdr plugin unlink dotfiles.conductor </dev/null >/dev/null 2>&1 || true
+    herdr plugin link "$conductor" </dev/null >/dev/null
+    echo "Linked the Herdr conductor plugin"
+fi
 echo "Herdr ready. Start it with: herdr"

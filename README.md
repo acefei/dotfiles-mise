@@ -36,7 +36,7 @@ dotfiles/
 ├── config/
 │   ├── mise/tools.toml          # Tools + env, linked to ~/.config/mise/config.toml
 │   ├── git/                     # gitconfig, gitignore_global
-│   ├── herdr/                   # config.toml
+│   ├── herdr/                   # config.toml, plugins/conductor/
 │   ├── tmux/                    # tmux.conf
 │   └── vim/                     # vimrc, plug_installer
 ├── agents/
@@ -111,7 +111,7 @@ Details for each agent:
 | [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` |
 | [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
 | [docs/skills.md](docs/skills.md) | Standalone skills and the duplicate-skill audit |
-| [docs/herdr.md](docs/herdr.md) | The Herdr workspace config and integrations |
+| [docs/herdr.md](docs/herdr.md) | The Herdr workspace config and integrations, and the conductor space that opens on the first start |
 
 ## Development
 
