@@ -45,7 +45,7 @@ dotfiles/
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
 ├── utility/                     # Scripts symlinked to ~/.local/bin
 ├── templates/                   # Cloud-init and Docker starter files
-├── docs/                        # Details: agents, how-to, config strategy, secrets, git, fzf
+├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
 └── .mise/tasks/                 # One executable script per setup-* task
 ```
 
@@ -83,7 +83,8 @@ often you change it. Examples, the include lines and the helper functions: [docs
 - **Add a task**: an executable `.mise/tasks/setup-foo` and its name in the `depends` list of `mise.toml`.
 - **Run tasks**: `mise tasks` lists them, `mise run setup-git` runs one, `mise run bootstrap` runs all.
 
-Examples and the re-run rule: [docs/how-to.md](docs/how-to.md).
+Examples and the re-run rule: [docs/how-to.md](docs/how-to.md). Every tool and every setup task, with what it
+does and what it depends on: [docs/tools-and-tasks.md](docs/tools-and-tasks.md).
 
 ## AI agent settings
 

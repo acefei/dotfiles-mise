@@ -1,0 +1,106 @@
+# Tools and setup tasks
+
+The tools come from `config/mise/tools.toml`. The tasks come from `mise.toml` and `.mise/tasks/`. Those files are the
+source of truth; this page says what each entry is for. When you add or remove an entry, change this page too.
+To see the live state, run `mise ls` (tools) and `mise tasks` (tasks).
+
+## Tools
+
+`install.sh` links `config/mise/tools.toml` to `~/.config/mise/config.toml`, so every tool is on your PATH in any
+directory, and `mise install` installs them. Every version is `latest`, except `node` (`lts`) and `rust` (`stable`).
+Three kinds of entry are in use: a name from mise's registry (most of them), `github:` (a release binary of a GitHub
+repo) and `npm:` (a global npm package, which needs `node`).
+
+### Shell and search
+
+| Tool | For |
+| --- | --- |
+| `bat` | `cat` with syntax highlighting |
+| `direnv` | Load an environment per directory |
+| `fd` | Fast `find` |
+| `fzf` | Fuzzy finder; `setup-completions` writes its bash completion |
+| `jq` | JSON processor; the `secrets` script and the Pi model tests use it, and so does the Stop hook of the `speak-aloud` plugin |
+| `just` | Command runner |
+| `ripgrep` | Fast recursive `grep` |
+| `usage` | Needed by the mise completions |
+| `yq` | YAML, JSON and TOML processor |
+
+### Git and GitHub
+
+| Tool | For |
+| --- | --- |
+| `delta` | Syntax-highlighting pager for `git diff` |
+| `gh` | GitHub CLI; `setup-completions` writes its bash completion |
+| `github:extrawurst/gitui` | Terminal UI for git |
+| `lazygit` | Terminal UI for git |
+
+### Languages and runtimes
+
+| Tool | For |
+| --- | --- |
+| `go` | Go toolchain |
+| `node` | Node.js (`lts`); the `npm:` entries need it |
+| `ruff` | Python linter and formatter; `pi-lens` uses the one on the PATH (see [Lint config for pi-lens](pi.md#lint-config-for-pi-lens)) |
+| `rust` | Rust toolchain (`stable`) |
+| `uv` | Python package and script runner |
+
+### Secrets
+
+| Tool | For |
+| --- | --- |
+| `age` | The encryption key of the secrets store |
+| `sops` | The encrypted file format of the secrets store |
+
+Both are used by `utility/secrets`; see [secrets.md](secrets.md).
+
+### AI agents and infrastructure
+
+| Tool | For |
+| --- | --- |
+| `npm:@anthropic-ai/claude-code` | Claude Code; see [claude-code.md](claude-code.md) |
+| `npm:@earendil-works/pi-coding-agent` | Pi; see [pi.md](pi.md) |
+| `herdr` | Terminal workspace for parallel agents; see [herdr.md](herdr.md) |
+| `terraform` | Infrastructure as code |
+
+### Environment
+
+The `[env]` table of the same file sets two variables:
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `PATH` | `~/.local/bin` first | `setup-bash` and `setup-utility` put their files there |
+| `EDITOR` | `vi` | Default editor |
+
+## Setup tasks
+
+`install.sh` installs mise and runs `mise run bootstrap` (`install.sh --update` pulls the repo first). `bootstrap`
+runs every task below in parallel, except that a task waits for the tasks it depends on:
+
+```
+bootstrap
+├── setup-bash
+├── setup-completions
+├── setup-git
+├── setup-tmux
+├── setup-vim
+├── setup-utility
+├── setup-agents ── setup-secrets ── setup-utility
+└── setup-herdr ── setup-agents
+```
+
+Run one task with `mise run <name>`. Each task is safe to run again. Inside a task, `$MISE_PROJECT_ROOT` is this repo.
+
+| Task | What it does | Depends on |
+| --- | --- | --- |
+| `bootstrap` | Runs all the tasks below. It is defined in `mise.toml`; the others are scripts in `.mise/tasks/` | The eight tasks of the tree above |
+| `setup-bash` | Builds bash 5+ into `~/.local` when it is missing, and adds one `source` line for `shell/profile` to `~/.bash_profile` and `~/.bashrc` | None |
+| `setup-completions` | Builds `bash-completion` into `~/.local` when it is missing, downloads the git completion and `git-prompt.sh` for your git version, and writes the completions of `fzf`, `mise` and `gh` | None |
+| `setup-git` | Links `~/.gitignore_global`, and adds an `[include]` of the repo `gitconfig` to `~/.gitconfig` once (see [config-strategy.md](config-strategy.md)) | None |
+| `setup-tmux` | Links `~/.tmux.conf` and installs the `tpm` plugins | None |
+| `setup-vim` | Links `~/.vimrc` and installs the plugins | None |
+| `setup-utility` | Links every script of `utility/` into `~/.local/bin` | None |
+| `setup-secrets` | Stores `NVIDIA_API_KEY` in the secrets store. In CI it does nothing, because the key stays in the environment; without a terminal, or when the key is already stored, it skips (see [the NVIDIA API key](pi.md#nvidia-api-key)) | `setup-utility` |
+| `setup-agents` | Runs the steps for VSCode, Claude Code, Pi, skills and the audit, then reports each step that failed (see the README) | `setup-secrets` |
+| `setup-herdr` | Copies the Herdr config once, checks it, and installs the Herdr integrations for Pi and Claude Code (see [herdr.md](herdr.md)) | `setup-agents` |
+
+To add a tool or a task, see [how-to.md](how-to.md).
