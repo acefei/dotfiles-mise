@@ -6,6 +6,14 @@ SKILL_SETS=(
     "pi mattpocock/skills@49dd158d1076134a641b33efb035946536778336 grilling grill-me"
 )
 
+# Skills that this repo used to install as standalone copies and now gets from a plugin (gh and gh-skill: the gh-skills
+# plugin in lib/agents/claude.sh). When the audit finds one of them as a standalone copy in ~/.claude/skills, next to the
+# copy of a plugin that CLAUDE_PLUGINS lists, it removes the standalone copy. Add a name only after a listed plugin ships it.
+RETIRED_SKILLS=(
+    "gh"
+    "gh-skill"
+)
+
 install_skill_set() {
     local agents source names rest name agent
     agents=${1%% *}
@@ -119,6 +127,94 @@ audit_pi_packages() {
     done < <(pi list </dev/null 2>/dev/null | sed -n 's/^    \(\/.*\)$/\1/p')
 }
 
+# True when the first argument is one of the others.
+audit_in_list() {
+    local needle=$1 item
+    shift
+    for item in "$@"; do
+        [[ "$item" == "$needle" ]] && return 0
+    done
+    return 1
+}
+
+# Disable an enabled user-scope plugin that CLAUDE_PLUGINS does not list when its files are identical to those of an
+# enabled user-scope plugin that it does list (the same plugin from another marketplace). Disable keeps the plugin
+# installed. The listed one must be user-scope too: a project-scope one would leave you without the plugin elsewhere.
+# A plugin that only overlaps, or differs in content, is left to the report. Succeeds when it disabled something.
+audit_disable_duplicate_plugins() {
+    command -v claude &>/dev/null && command -v jq &>/dev/null || return 1
+    local list id path scope kid kpath kscope acted=1
+    list=$(claude plugin list --json </dev/null 2>/dev/null \
+        | jq -r '.[] | select(.enabled == true and ((.installPath // "") != "")) | [.id, .installPath, .scope] | @tsv') || return 1
+    while IFS=$'\t' read -r id path scope; do
+        [[ "$scope" == user ]] || continue
+        audit_in_list "$id" ${CLAUDE_PLUGINS[@]+"${CLAUDE_PLUGINS[@]}"} && continue
+        while IFS=$'\t' read -r kid kpath kscope; do
+            [[ "$kscope" == user ]] || continue
+            audit_in_list "$kid" ${CLAUDE_PLUGINS[@]+"${CLAUDE_PLUGINS[@]}"} || continue
+            diff -rq "$path" "$kpath" >/dev/null 2>&1 || continue
+            echo "Disabling the plugin $id: its files are identical to $kid, which lib/agents/claude.sh installs."
+            echo "  Undo: claude plugin enable $id. The next setup disables it again; to keep both, drop $kid from CLAUDE_PLUGINS."
+            if claude plugin disable "$id" -s user </dev/null; then
+                acted=0
+            else
+                echo "Could not disable $id" >&2
+            fi
+            break
+        done <<<"$list"
+    done <<<"$list"
+    return "$acted"
+}
+
+# The label of an enabled user-scope plugin that CLAUDE_PLUGINS lists and that ships the skill $1 from another folder
+# than $2. $3 is the list of the ids of the enabled user-scope plugins, one per line.
+audit_declared_twin() {
+    local label
+    while IFS= read -r label; do
+        if audit_in_list "${label#claude-plugin:}" ${CLAUDE_PLUGINS[@]+"${CLAUDE_PLUGINS[@]}"} \
+            && grep -qxF "${label#claude-plugin:}" <<<"$3"; then
+            printf '%s' "$label"
+            return 0
+        fi
+    done < <(awk -F'\t' -v n="$1" -v d="$2" '$1 ~ /^claude-plugin:/ && $2 == n && $4 != d { print $1 }' "$AUDIT_ROWS")
+    return 1
+}
+
+# Remove a standalone skill of RETIRED_SKILLS from ~/.claude/skills when the skills CLI installed it (a folder named like
+# the skill, listed in the lock file) and an enabled user-scope plugin that CLAUDE_PLUGINS lists ships the same name, so
+# the last copy never goes. A copy goes to
+# ~/.agents/removed-skills first, a folder no agent reads. Only the entry in ~/.claude/skills is removed, a link or a
+# folder: the CLI cannot do this, its remove deletes the copy in ~/.agents/skills (Pi) and the lock entry too.
+# Succeeds when it removed something.
+audit_remove_retired_skills() {
+    local lock="$HOME/.agents/.skill-lock.json"
+    [[ -f "$lock" ]] && command -v jq &>/dev/null && command -v claude &>/dev/null || return 1
+    local user_ids entry name real twin backup acted=1
+    user_ids=$(claude plugin list --json </dev/null 2>/dev/null \
+        | jq -r '.[] | select(.enabled == true and .scope == "user") | .id') || return 1
+    for entry in "$HOME/.claude/skills"/*/; do
+        [[ -f "$entry/SKILL.md" ]] || continue
+        entry=${entry%/}
+        name=$(audit_skill_name "$entry")
+        [[ "${entry##*/}" == "$name" ]] || continue
+        audit_in_list "$name" ${RETIRED_SKILLS[@]+"${RETIRED_SKILLS[@]}"} || continue
+        jq -e --arg n "$name" '.skills[$n]' "$lock" >/dev/null 2>&1 || continue
+        real=$(cd "$entry" && pwd -P)
+        twin=$(audit_declared_twin "$name" "$real" "$user_ids") || continue
+        if ! { install -d "$HOME/.agents/removed-skills" \
+            && backup=$(mktemp -d "$HOME/.agents/removed-skills/$name.XXXXXX") \
+            && cp -RL "$entry/." "$backup/"; }; then
+            echo "Could not copy $entry to ~/.agents/removed-skills: not removing it" >&2
+            continue
+        fi
+        rm -rf "$entry"
+        echo "Removed the standalone skill $name from $entry: the plugin ${twin#claude-plugin:} ships it."
+        echo "  A copy is in $backup. The next setup removes it again; to keep it, drop $name from RETIRED_SKILLS."
+        acted=0
+    done
+    return "$acted"
+}
+
 audit_report() {
     local total folders dups
     total=$(wc -l <"$AUDIT_ROWS" | tr -d ' ')
@@ -164,12 +260,25 @@ audit_report() {
     return 0
 }
 
-audit_skills() {
-    AUDIT_ROWS=$(mktemp)
+audit_scan() {
+    : >"$AUDIT_ROWS"
     audit_add_children "claude-skills" "$HOME/.claude/skills"
     audit_add_children "agents-skills" "$HOME/.agents/skills"
     audit_claude_plugins
     audit_pi_packages
+}
+
+# Scan, remove what is provably redundant, scan again if that changed anything, then report what is left.
+audit_skills() {
+    AUDIT_ROWS=$(mktemp)
+    audit_scan
+
+    local changed=1
+    audit_disable_duplicate_plugins && changed=0
+    audit_remove_retired_skills && changed=0
+    if [[ "$changed" -eq 0 ]]; then
+        audit_scan
+    fi
 
     local status=0
     audit_report || status=1
