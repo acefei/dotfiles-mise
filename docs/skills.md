@@ -4,8 +4,11 @@ Standalone skills come from the pinned [`skills`](https://github.com/vercel-labs
 entry in `SKILL_SETS` (`lib/agents/skills.sh`). Each entry is `"<agents> <repo>@<commit> <skill> ..."`,
 where `agents` is `claude-code`, `pi`, or `claude-code,pi`; the commit pins the content. Each skill is on
 disk once, in `~/.agents/skills` (Pi reads it), and `~/.claude/skills` links to the same folders. The
-CLI telemetry is turned off. The default entry gives `grilling` and `grill-me` to Pi only, because Claude
-already gets them from the `mattpocock-skills` plugin.
+CLI telemetry is turned off. The first entry gives `grilling` and `grill-me` to Pi only, because Claude
+already gets them from the `mattpocock-skills` plugin. The second entry gives the official `herdr` skill to Pi and
+Claude Code; the conductor of [herdr.md](herdr.md) needs it. It is pinned to the commit of the Herdr release tag
+(v0.9.5), and its text is the same as `herdr --skill`. When Herdr moves to a new release, move the pin to the
+commit of that tag.
 
 ## Skill audit
 
@@ -30,6 +33,3 @@ plugin you installed by hand is never touched.
 Each setup run applies the rules again, so a plugin you enable again is disabled again. To keep both copies, drop
 the plugin that is the twin from `CLAUDE_PLUGINS` (or the name from `RETIRED_SKILLS`). Two plugins that differ in
 content (two versions of `simple-english`) or that overlap in only some skills are reported, not changed.
-
-One skill does not come from `SKILL_SETS`: the `herdr` skill in `~/.pi/agent/skills/`. The Herdr conductor plugin keeps it
-the same as `herdr --skill` (see [herdr.md](herdr.md)), and the audit does not look in that folder.

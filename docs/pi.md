@@ -2,7 +2,7 @@
 
 [Pi](https://github.com/earendil-works/pi) comes from `config/mise/tools.toml` (`mise install`).
 The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, installs the
-extensions, and tests every NVIDIA model that Pi lists when a key is available. Pi rewrites its settings
+extensions, and tests the models of `enabledModels` when a key is available. Pi rewrites its settings
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
@@ -11,16 +11,17 @@ repo, delete `~/.pi/agent/settings.json` and run the task again.
 | Setting | Value | Why |
 | --- | --- | --- |
 | `defaultModel` | `nvidia/nemotron-3-ultra-550b-a55b` | The largest free model (550B, 1M context) |
-| `enabledModels` | `nvidia/**`: every NVIDIA model Pi lists, built in or from `models.json` | Cycle with Ctrl+P; follows Pi's catalog when Pi updates |
+| `enabledModels` | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` and `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | Cycle with Ctrl+P. Two models: one for coding (Nemotron 3 Ultra, the largest free model: 550B, 1M context), one for vision and language (Nemotron 3.5 Super VL: 120B, takes images, 1.0M context) |
 | `defaultThinkingLevel` | `high` | Pi's default is `medium` |
 
-The pattern has two stars because most ids contain a slash (`moonshotai/kimi-k3.1-pro`), and Pi matches `enabledModels` with
-minimatch, where one `*` does not cross a slash. `nvidia/*` would enable only the five `nvidia/...` ids and leave Kimi out of
-Ctrl+P, without any warning.
+To cycle through another model, add `nvidia/<id>` to `enabledModels`, with the id as `pi --list-models nvidia` shows it. A glob needs
+two stars: most ids contain a slash, and Pi matches `enabledModels` with minimatch, where one `*` does not cross a slash. `nvidia/*`
+would enable only the five `nvidia/...` ids (checked with Pi's own matcher) and give no warning for the rest.
 
 NVIDIA serves `moonshotai/kimi-k3.1-pro`, but Pi's built-in catalog does not list it. The seeded
-`models.json` defines it (see [Extra models](#extra-models-modelsjson)). It answers slowly on the free
-tier: 42 s, 80 s and 113 s for one word in three tests, against about 1 s for Nemotron, so the 180 s test limit is close.
+`models.json` defines it (see [Extra models](#extra-models-modelsjson)), so `/model` can pick it. It is not in `enabledModels`:
+it answers slowly on the free tier (42 s, 80 s and 113 s for one word in three tests, against about 1 s for Nemotron), so the
+180 s test limit would be close.
 
 Pi sends no thinking parameter to NVIDIA models (checked with a local test server: the request
 is the same at `medium` and `high`), so the level changes what Pi shows and allows, not the
@@ -39,10 +40,9 @@ Run Pi with the stored key: `secrets exec -- pi`.
 ## Model tests
 
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
-with a 180 s limit where `timeout` exists. They test every model in `pi --list-models nvidia`,
-print `PASS` or `WARN`/`FAIL` with the seconds each took, and fail if the default model fails or is not listed,
-or if a model of `models.json` is not listed, or if `settings.json` or `models.json` is not valid JSON. Any other model that fails is only a
-warning, because a free-tier model sometimes times out. With no key they are skipped.
+with a 180 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS` or
+`FAIL` with the seconds each took, and fail if one model fails or if `settings.json` or `models.json` is not valid JSON.
+With no key they are skipped.
 
 ## Extensions
 
@@ -75,8 +75,8 @@ Use `models.json` when:
 | You run your own endpoint (Ollama, LM Studio, vLLM, a proxy) | The model is in no provider's list | A new provider with `baseUrl`, `api` and `models` |
 | Pi's numbers for a built-in model are wrong (context size, output limit, thinking) | Pi cuts or refuses requests | A `modelOverrides` entry (see Pi's `models.md`) |
 
-Do not use it for a model that `pi --list-models <provider>` already lists: that model needs no entry, and `nvidia/**`
-in `enabledModels` already enables it.
+Do not use it for a model that `pi --list-models <provider>` already lists: that model needs no entry. To cycle
+through it with Ctrl+P, add it to `enabledModels`.
 
 To add a model that NVIDIA serves:
 

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Startup hook of the conductor plugin. Herdr runs it once per server start, after it restores the session.
+# When the session has no space (the first start), it opens the "home" space on your home folder with a
+# "conductor" tab: Pi, to set up one space per code repo by chat. A restored session already has its
+# spaces, so then the hook adds nothing and never makes a second conductor.
 #
-# 1. It refreshes the official Herdr skill (the copy that matches the installed Herdr) in Pi's user skills.
-# 2. When the session has no space (the first start), it opens the "home" space on your home folder with a
-#    "conductor" tab: Pi, to set up one space per code repo by chat. A restored session already has its
-#    spaces, so then the hook adds nothing and never makes a second conductor.
-#
-# Pi gets its skill and its role from Pi's own discovery, not from flags: Herdr resumes a restored Pi
-# with `pi --session <id>`, which drops every flag. The skill is a user-level skill. The role is the
-# AGENTS.md of the folder the conductor runs in, and Pi resumes a session in its own folder.
+# Pi gets its role and its Herdr skill from Pi's own discovery, not from flags: Herdr resumes a restored Pi
+# with `pi --session <id>`, which drops every flag. The skill is a user-level skill that the skills step of
+# setup-agents installs (SKILL_SETS). The role is the AGENTS.md of the folder the conductor runs in, and Pi
+# resumes a session in its own folder.
 set -euo pipefail
 
 # The server may start from a shell that has no mise tools on its PATH.
@@ -25,17 +24,8 @@ if ! command -v jq >/dev/null; then
     exit 1
 fi
 
-# Write the skill to a temporary file first: a failing `herdr --skill` must not empty the skill that is there.
-skill_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/skills/herdr"
-install -d "$skill_dir"
-tmp=$(mktemp "$skill_dir/SKILL.md.XXXXXX")
-if herdr --skill >"$tmp" && [[ -s "$tmp" ]]; then
-    chmod 644 "$tmp"
-    mv "$tmp" "$skill_dir/SKILL.md"
-else
-    rm -f "$tmp"
-    echo "Could not read the Herdr skill from herdr --skill" >&2
-    [[ -s "$skill_dir/SKILL.md" ]] || exit 1
+if [[ ! -f "$HOME/.agents/skills/herdr/SKILL.md" ]]; then
+    echo "The Herdr skill is not installed, so the conductor cannot drive Herdr. Run: mise run setup-agents" >&2
 fi
 
 # The conductor's own folder. Pi loads AGENTS.md from its working folder without a trust prompt. The link is

@@ -2,8 +2,12 @@
 
 SKILLS_CLI="skills@1.9.1"
 
+# The herdr entry is the official skill of Herdr, pinned to the commit of the release tag v0.9.5, the Herdr that mise installs now.
+# When Herdr moves to a new release, move the pin to the commit of its tag. It is the same text as `herdr --skill`.
+
 SKILL_SETS=(
     "pi mattpocock/skills@49dd158d1076134a641b33efb035946536778336 grilling grill-me"
+    "claude-code,pi herdrdev/herdr@2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01 herdr"
 )
 
 # Skills that this repo used to install as standalone copies and now gets from a plugin (gh and gh-skill: the gh-skills

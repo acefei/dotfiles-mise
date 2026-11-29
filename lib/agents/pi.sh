@@ -84,81 +84,51 @@ pi_models_testable() {
     fi
 }
 
-# Print the models that the setup configures: the default model (when its provider is nvidia) and every NVIDIA
-# model of models.json. Fails when models.json is not valid JSON.
-pi_configured_models() {
-    local default=$1 provider=$2 file="$PI_AGENT_DIR/models.json"
-    if [[ "$provider" == "nvidia" && -n "$default" ]]; then
-        echo "$default"
-    fi
-    [[ -f "$file" ]] || return 0
-    jq -r '.providers.nvidia.models[]?.id' "$file" || {
-        echo "$file is not valid JSON" >&2
-        return 1
-    }
-}
-
-# Test each model ($2 and on) once. Only the default model ($1) blocks the setup: free-tier models are slow or
-# time out now and then, so a failure of any other model is a warning. Fails when the default model fails.
+# Test each model ($1 and on) once. The models of enabledModels are the ones you use every day, so one that fails
+# is a real problem and fails the step.
 pi_test_models() {
-    local default=$1 model passed=0 failed=0 failures="" blocked=0 start secs
-    shift
-    echo "Models to test ($#), default: ${default:-none}"
+    local model passed=0 failed=0 failures="" start
+    echo "Models to test ($#):"
     for model in "$@"; do
         echo "--- $model"
         start=$SECONDS
-        if ${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "nvidia/$model" --thinking high </dev/null; then
+        if ${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null; then
             echo "PASS $model ($((SECONDS - start)) s)"
             passed=$((passed + 1))
         else
-            secs=$((SECONDS - start))
-            if [[ "$model" == "$default" ]]; then
-                echo "FAIL $model ($secs s): the default model"
-                blocked=1
-            else
-                echo "WARN $model ($secs s): failed, not blocking"
-            fi
+            echo "FAIL $model ($((SECONDS - start)) s)"
             failed=$((failed + 1))
             failures="$failures $model"
         fi
     done
-    echo "Model tests: $passed passed, $failed failed of $#"
+    echo "Model tests: $passed passed, $failed failed"
     if [[ $failed -gt 0 ]]; then
         echo "Failed:$failures" >&2
+        return 1
     fi
-    [[ $blocked -eq 0 ]]
 }
 
-# Test every NVIDIA model that Pi lists (its catalog plus models.json), not just the names in enabledModels,
-# because enabledModels is a glob.
+# Test the models of enabledModels, as written there: the ones you cycle through with Ctrl+P.
 pi_check_models() {
     pi_models_testable || return 0
-    local settings="$PI_AGENT_DIR/settings.json"
+    local settings="$PI_AGENT_DIR/settings.json" models_json="$PI_AGENT_DIR/models.json" model models=()
     [[ -f "$settings" ]] || settings="$PI_SEED"
-    local default provider model models=() configured blocked=0
-    if ! default=$(jq -r '.defaultModel // empty' "$settings") || ! provider=$(jq -r '.defaultProvider // empty' "$settings"); then
+    if ! jq empty "$settings"; then
         echo "$settings is not valid JSON" >&2
+        return 1
+    fi
+    if [[ -f "$models_json" ]] && ! jq empty "$models_json"; then
+        echo "$models_json is not valid JSON" >&2
         return 1
     fi
     while IFS= read -r model; do
         models+=("$model")
-    done < <(${PI_RUN[@]+"${PI_RUN[@]}"} pi --list-models nvidia </dev/null | awk '$1 == "nvidia" { print $2 }')
+    done < <(jq -r '.enabledModels[]?' "$settings")
     if [[ ${#models[@]} -eq 0 ]]; then
-        echo "pi --list-models nvidia listed no NVIDIA models: check the key and the Pi install, or the output format may have changed" >&2
-        return 1
+        echo "No enabledModels in $settings, so there is no model to test."
+        return 0
     fi
-
-    # What the setup configures must be listed. Without this, a renamed default or a broken models.json would
-    # still pass on the other models.
-    configured=$(pi_configured_models "$default" "$provider") || blocked=1
-    while IFS= read -r model; do
-        if [[ -n "$model" && " ${models[*]} " != *" $model "* ]]; then
-            echo "$model is configured but pi --list-models nvidia does not list it" >&2
-            blocked=1
-        fi
-    done <<<"$configured"
-    pi_test_models "$default" "${models[@]}" || blocked=1
-    [[ $blocked -eq 0 ]]
+    pi_test_models "${models[@]}"
 }
 
 setup_pi() {
