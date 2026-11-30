@@ -6,7 +6,7 @@ where `agents` is `claude-code`, `pi`, or `claude-code,pi`; the commit pins the 
 disk once, in `~/.agents/skills` (Pi reads it), and `~/.claude/skills` links to the same folders. The
 CLI telemetry is turned off. The first entry gives `grilling` and `grill-me` to Pi only, because Claude
 already gets them from the `mattpocock-skills` plugin. The second entry gives the official `herdr` skill to Pi and
-Claude Code; the conductor of [herdr.md](herdr.md) needs it. It is pinned to the commit of the Herdr release tag
+Claude Code, so an agent can control Herdr. It is pinned to the commit of the Herdr release tag
 (v0.9.5), and its text is the same as `herdr --skill`. When Herdr moves to a new release, move the pin to the
 commit of that tag.
 
