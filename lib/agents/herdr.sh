@@ -34,7 +34,6 @@ setup_herdr() {
         return 1
     fi
 
-    herdr_link_conductor || return 1
     echo "Herdr ready. Start it with: herdr"
 }
 
@@ -49,17 +48,4 @@ herdr_replace_link() {
     rm -f "$kept"
     git -C "$MISE_PROJECT_ROOT" checkout -- config/herdr/config.toml \
         || echo "Could not restore $repo_config: run git checkout -- config/herdr/config.toml"
-}
-
-# Herdr has no startup-layout setting. The conductor plugin builds the first space; see docs/herdr.md.
-# Link by path: a plugin that is linked from another folder (the repo moved) is linked again.
-herdr_link_conductor() {
-    local conductor="$MISE_PROJECT_ROOT/config/herdr/plugins/conductor"
-    if herdr plugin list </dev/null | grep -qF "[local:$conductor"; then
-        echo "Herdr conductor plugin already linked"
-        return 0
-    fi
-    herdr plugin unlink dotfiles.conductor </dev/null >/dev/null 2>&1 || true
-    herdr plugin link "$conductor" </dev/null >/dev/null || return 1
-    echo "Linked the Herdr conductor plugin"
 }
