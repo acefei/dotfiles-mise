@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dir=$(dirname "$(realpath "$0")")
+digest=$(shasum -a 256 < "$dir/image/Dockerfile")
+image="local/coding-agents:$(id -u)-$(id -g)-${digest:0:16}"
+if [[ $# == 1 && $1 == --print-image ]]; then
+    printf '%s\n' "$image"
+    exit 0
+fi
+if [[ $# != 0 ]]; then echo 'Usage: setup-agent-container [--print-image]' >&2; exit 2; fi
+if [[ $(id -u) == 0 ]]; then
+    echo 'Run setup-agent-container as your regular user.' >&2
+    exit 1
+fi
+exec docker build --tag "$image" --build-arg "AGENT_UID=$(id -u)" \
+    --build-arg "AGENT_GID=$(id -g)" "$dir/image"

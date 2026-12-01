@@ -7,10 +7,9 @@ case ${0##*/} in
     *) echo 'Invoke this launcher as pic, cpc, or ccc.' >&2; exit 2 ;;
 esac
 dir=$(dirname "$(realpath "$0")")
-source "$dir/image-name.sh"
-image=$(image_name "$dir")
+image=$("$dir/setup-agent-container" --print-image)
 if ! docker image inspect "$image" >/dev/null; then
-    echo 'Check Docker is running and run setup-pi before launching.' >&2
+    echo 'Check Docker is running and run setup-agent-container before launching.' >&2
     exit 1
 fi
 workspace=$(pwd -P)

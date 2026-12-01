@@ -1,0 +1,19 @@
+name: Container launchers
+on:
+  pull_request:
+    paths:
+      - agents/container/**
+      - utility/ccc
+      - utility/cpc
+      - utility/pic
+      - utility/setup-agent-container
+      - .github/workflows/container-launchers.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launchers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash agents/container/test-launchers.sh
