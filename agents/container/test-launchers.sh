@@ -20,7 +20,7 @@ case "$1" in
 esac
 SH
 chmod +x "$tmp/docker"
-export PATH="$tmp:$PATH"
+export PATH="$tmp:$dir/../../utility:$PATH"
 unset HERDR_AGENT
 cd "$tmp"
 for pair in pic:pi cpc:copilot ccc:claude; do
@@ -29,7 +29,7 @@ for pair in pic:pi cpc:copilot ccc:claude; do
         export HERDR_ENV="$managed" EXPECTED_HINT=""
         if [[ $managed == 1 ]]; then EXPECTED_HINT="$EXPECTED_AGENT"; fi
         status=0
-        "$dir/${pair%:*}" 'two words' '' || status=$?
+        "${pair%:*}" 'two words' '' || status=$?
         [[ $status == 37 ]]
     done
 done
@@ -39,11 +39,11 @@ for scenario in success build_failure daemon_failure; do
     : > calls
     status=0
     case $scenario in
-        success) "$dir/ccc" 'two words' '' || status=$?
+        success) ccc 'two words' '' || status=$?
             [[ $status == 37 && $(cat calls) == $'image\ninfo\nbuild\nrun' ]] ;;
-        build_failure) BUILD_STATUS=42 "$dir/ccc" || status=$?
+        build_failure) BUILD_STATUS=42 ccc || status=$?
             [[ $status == 42 && $(cat calls) == $'image\ninfo\nbuild' ]] ;;
-        daemon_failure) INFO_STATUS=43 "$dir/ccc" || status=$?
+        daemon_failure) INFO_STATUS=43 ccc || status=$?
             [[ $status == 43 && $(cat calls) == $'image\ninfo' ]] ;;
     esac
 done
