@@ -7,18 +7,28 @@ case ${0##*/} in
     *) echo 'Invoke this launcher as pic, cpc, or ccc.' >&2; exit 2 ;;
 esac
 dir=$(dirname "$(realpath "$0")")
-image=$("$dir/setup-agent-container" --print-image)
+digest=$(shasum -a 256 < "$dir/image/Dockerfile")
+uid=$(id -u)
+gid=$(id -g)
+image="local/coding-agents:$uid-$gid-${digest:0:16}"
+ensure_image() {
+    if docker image inspect "$image" >/dev/null 2>&1; then return; fi
+    if [[ $uid == 0 ]]; then
+        echo 'Build the agent image as your regular user.' >&2
+        return 1
+    fi
+    docker info >/dev/null
+    docker build --tag "$image" --build-arg "AGENT_UID=$uid" \
+        --build-arg "AGENT_GID=$gid" "$dir/image"
+}
 workspace=$(pwd -P)
 if [[ $workspace == *:* ]]; then
     echo 'Docker volume syntax does not support a workspace path containing a colon.' >&2
     exit 1
 fi
-if ! docker image inspect "$image" >/dev/null 2>&1; then
-    docker info >/dev/null
-    "$dir/setup-agent-container"
-fi
+ensure_image
 flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
-home_volume="coding-agent-$(id -u)-$agent"
+home_volume="coding-agent-$uid-$agent"
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
 exec docker run --pull=never "${flags[@]}" --mount "type=volume,source=$home_volume,target=/home/agent" "$image" "$agent" "$@"

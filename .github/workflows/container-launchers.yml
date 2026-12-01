@@ -6,7 +6,6 @@ on:
       - utility/ccc
       - utility/cpc
       - utility/pic
-      - utility/setup-agent-container
       - .github/workflows/container-launchers.yml
   workflow_dispatch:
 permissions:
