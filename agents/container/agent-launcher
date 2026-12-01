@@ -8,14 +8,14 @@ case ${0##*/} in
 esac
 dir=$(dirname "$(realpath "$0")")
 image=$("$dir/setup-agent-container" --print-image)
-if ! docker image inspect "$image" >/dev/null; then
-    echo 'Check Docker is running and run setup-agent-container before launching.' >&2
-    exit 1
-fi
 workspace=$(pwd -P)
 if [[ $workspace == *:* ]]; then
     echo 'Docker volume syntax does not support a workspace path containing a colon.' >&2
     exit 1
+fi
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+    docker info >/dev/null
+    "$dir/setup-agent-container"
 fi
 flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi

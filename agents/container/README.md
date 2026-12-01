@@ -1,9 +1,9 @@
 # Container launchers
 
-Run `setup-agent-container` once to build the shared image with Docker as your regular user.
-Then run `pic` (Pi), `cpc` (GitHub Copilot CLI), or `ccc` (Claude Code) from a
-project directory. Arguments are passed directly to the chosen CLI. Run
-`setup-agent-container` again when the image recipe changes. No image is pulled on launch.
+Run `pic` (Pi), `cpc` (GitHub Copilot CLI), or `ccc` (Claude Code) from a
+project directory as your regular user. The first launch builds the shared Docker
+image; subsequent launches reuse it until the recipe changes. Arguments go
+directly to the selected CLI. `setup-agent-container` is optional for prebuilding.
 
 The image uses a digest-pinned Node LTS base. Pi is installed with
 `--ignore-scripts` as recommended by its [upstream installation instructions](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent);

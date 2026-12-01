@@ -2,12 +2,15 @@
 set -euo pipefail
 dir=$(dirname "$(realpath "$0")")
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp/docker"; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp/docker" "$tmp/calls"; rmdir "$tmp"' EXIT
 cat > "$tmp/docker" <<'SH'
 #!/usr/bin/env bash
 set -eu
+echo "$1" >> calls
 case "$1" in
     image) exit "${INSPECT_STATUS:-0}" ;;
+    info) exit "${INFO_STATUS:-0}" ;;
+    build) exit "${BUILD_STATUS:-0}" ;;
     run)
         [[ ${HERDR_AGENT:-} == "$EXPECTED_HINT" ]]
         [[ ${*: -3:1} == "$EXPECTED_AGENT" && ${*: -2:1} == 'two words' && ${*: -1} == '' ]]
@@ -30,6 +33,19 @@ for pair in pic:pi cpc:copilot ccc:claude; do
         [[ $status == 37 ]]
     done
 done
-if INSPECT_STATUS=1 "$dir/pic" 2>/dev/null; then exit 1; else [[ $? == 1 ]]; fi
+if grep -qx build calls; then exit 1; fi
+export INSPECT_STATUS=1 EXPECTED_AGENT=claude EXPECTED_HINT=claude HERDR_ENV=1
+for scenario in success build_failure daemon_failure; do
+    : > calls
+    status=0
+    case $scenario in
+        success) "$dir/ccc" 'two words' '' || status=$?
+            [[ $status == 37 && $(cat calls) == $'image\ninfo\nbuild\nrun' ]] ;;
+        build_failure) BUILD_STATUS=42 "$dir/ccc" || status=$?
+            [[ $status == 42 && $(cat calls) == $'image\ninfo\nbuild' ]] ;;
+        daemon_failure) INFO_STATUS=43 "$dir/ccc" || status=$?
+            [[ $status == 43 && $(cat calls) == $'image\ninfo' ]] ;;
+    esac
+done
 if "$dir/agent-launcher" 2>/dev/null; then exit 1; else [[ $? == 2 ]]; fi
 echo 'Launcher dispatch, hints, homes, arguments and exit status passed.'
