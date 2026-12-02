@@ -7,6 +7,11 @@ Personal development environment for Linux and macOS, managed by [mise](https://
 ## Quick start
 
 ```bash
+# Full bootstrap (interactive, prompts for NVIDIA API key)
+curl -fsSL https://raw.githubusercontent.com/acefei/dotfiles-mise/main/install.sh | sh
+
+# GitHub Actions / CI: pre-set NVIDIA_API_KEY env var
+export NVIDIA_API_KEY=<your key>
 curl -fsSL https://raw.githubusercontent.com/acefei/dotfiles-mise/main/install.sh | sh
 ```
 
@@ -14,13 +19,16 @@ curl -fsSL https://raw.githubusercontent.com/acefei/dotfiles-mise/main/install.s
 
 ```
 dotfiles/
-├── mise.toml               # Tools, env vars, and simple tasks
-├── install.sh              # Fresh-machine bootstrap entry point
+├── mise.toml                    # Tools, env vars, and simple tasks
+├── install.sh                   # Fresh-machine bootstrap entry point
 ├── lib/
-│   └── utils.sh            # Shared bash helpers (is_mac, download, …)
+│   ├── utils.sh                 # Shared bash helpers (is_mac, download, run_steps, …)
+│   ├── shell.sh                 # Steps of setup-shell: bash 5+, completions
+│   ├── dotfiles.sh              # Steps of setup-dotfiles: utility, git, tmux, vim
+│   └── agents/                  # One file per agent step of setup-agents
 ├── shell/
-│   ├── profile             # Interactive shell setup, sourced from ~/.bash_profile
-│   ├── dynamic_source_all  # Sources every shell/_* file at login
+│   ├── profile                  # Interactive shell setup, sourced from ~/.bash_profile
+│   ├── dynamic_source_all       # Sources every shell/_* file at login
 │   ├── _aliases
 │   ├── _functions
 │   ├── _fzf
@@ -28,17 +36,19 @@ dotfiles/
 │   ├── _prompt
 │   └── _worktree
 ├── config/
-│   ├── mise/tools.toml     # Tools + env, linked to ~/.config/mise/config.toml
-│   ├── git/                # gitconfig, gitignore_global
-│   ├── tmux/               # tmux.conf
-│   └── vim/                # vimrc, plug_installer
+│   ├── mise/tools.toml          # Tools + env, linked to ~/.config/mise/config.toml
+│   ├── git/                     # gitconfig, gitignore_global
+│   ├── herdr/                   # config.toml
+│   ├── tmux/                    # tmux.conf
+│   └── vim/                     # vimrc, plug_installer
 ├── agents/
-│   ├── claude/             # settings.json, hooks/
-│   └── vscode/             # settings.json, keybindings.json, extensions.txt
-├── utility/                # Scripts symlinked to ~/.local/bin
-├── templates/              # Cloud-init and Docker starter files
-├── docs/                   # Reference docs (git aliases, fzf, worktrees, secrets)
-└── .mise/tasks/            # One executable script per setup-* task
+│   ├── claude/                  # settings.json, CLAUDE.md
+│   ├── pi/                      # settings.json, models.json, pi-fff.json, lint/ (ruff, shellcheck, editorconfig)
+│   └── vscode/                  # settings.json, keybindings.json, extensions.txt
+├── utility/                     # Scripts symlinked to ~/.local/bin
+├── templates/                   # Cloud-init and Docker starter files
+├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
+└── .mise/tasks/                 # One executable script per setup-* task
 ```
 
 Two mise files, on purpose: `config/mise/tools.toml` is your **global** config
@@ -55,8 +65,8 @@ secrets set GITHUB_TOKEN      # prompts, input hidden
 secrets exec -- claude        # only that process sees the values
 ```
 
-`secrets exec` reads the store directly, so nothing is injected into your shell
-just by entering a directory. Full reference: [docs/secrets.md](docs/secrets.md).
+`secrets exec` reads the store directly, so nothing is injected into your shell just by entering a
+directory. Export, import and the full reference: [docs/secrets.md](docs/secrets.md).
 
 ## Philosophy
 
@@ -66,100 +76,48 @@ just by entering a directory. Full reference: [docs/secrets.md](docs/secrets.md)
 - Prefer a task when: setup is stateful (symlinking, building from source, writing config files) or needs OS-aware logic.
 - Keep tasks idempotent — re-running `mise run bootstrap` on an existing machine should be safe.
 
-### Link, include, or copy
+A config file is **linked**, **included**, **copied once** or **adopted**, depending on who writes it, not on how
+often you change it. Examples, the include lines and the helper functions: [docs/config-strategy.md](docs/config-strategy.md).
 
-How a config file is installed depends on **who writes it**, not on how often you
-change it.
+## How to
 
-| Who writes it | How it is installed | Examples |
-|---|---|---|
-| Only you | **Symlink** — edit it in the repo and the change is live at once; `git status` here is the whole drift report | `tmux.conf`, `vimrc`, `gitignore_global`, `utility/*`, `mise/tools.toml` |
-| You **and** a tool | **Include** — one line in a machine-local file pulls in the repo file, so the tool writes locally and the repo stays clean | `~/.gitconfig`, `~/.bash_profile`, `~/.bashrc` |
-| Mostly the tool | **Copy once, never clobber** — the repo file is a seed, drift is expected | Claude `settings.json`, VSCode `settings.json` / `keybindings.json` |
-| You already have your own | **Adopt** — keep what is there and attach the repo's beside it | existing `~/.claude/CLAUDE.md` |
+- **Add a tool**: one line in `config/mise/tools.toml`, then `mise install`.
+- **Add a task**: an executable `.mise/tasks/setup-foo` and its name in the `depends` list of `mise.toml`.
+- **Run tasks**: `mise tasks` lists them, `mise run setup-dotfiles` runs one, `mise run bootstrap` runs all.
 
-Never symlink a file a tool rewrites. `git config --global` in particular writes
-*through* a symlink, so a linked `~/.gitconfig` would put machine-local values in
-this repo.
-
-An include is a single appended line in that format's own directive, so whatever
-else you keep in the file survives and a re-run never adds it twice:
-
-```gitconfig
-[include]                                    # ~/.gitconfig
-	path = ~/dotfiles-mise/config/git/gitconfig
-```
-```bash
-source ~/dotfiles-mise/shell/profile         # ~/.bash_profile, ~/.bashrc
-```
-
-Because the include goes last, this repo's settings win — put machine-specific
-overrides *after* it if you need the opposite.
-
-Adoption is what the last row means: an existing `~/.claude/CLAUDE.md` gets an
-`@import` of the repo file appended. Whatever was there is kept. Anything replaced is moved to `<file>.backup` exactly
-once — a second run never overwrites the first backup.
-
-`lib/utils.sh` holds one helper per strategy: `link_config`, `ensure_line`,
-`copy_once`, and `backup_once` beneath them.
-
-## Adding a tool
-
-Add one line to `config/mise/tools.toml` under `[tools]`, then `mise install`:
-
-```toml
-[tools]
-ripgrep = "latest"                    # built-in (mise registry)
-"github:owner/repo" = "latest"        # any GitHub release binary
-"npm:some-cli" = "latest"             # global npm package
-```
-
-## Adding a task
-
-Write an executable script at `.mise/tasks/setup-foo` (no extension) and add
-`"setup-foo"` to the `depends` list in `mise.toml`:
-
-```bash
-#!/usr/bin/env bash
-#MISE description="Install foo config"
-set -euo pipefail
-
-install -m 644 "$MISE_PROJECT_ROOT/config/foo/foo.conf" "$HOME/.foo.conf"
-```
-
-`$MISE_PROJECT_ROOT` is this repo. Make it safe to re-run — `mise run bootstrap`
-runs every task, and you should be able to run it any time.
-
-## Running tasks
-
-```bash
-mise tasks                  # what's available
-mise run setup-git          # just one
-mise run bootstrap          # all of them, in parallel
-```
+Examples and the re-run rule: [docs/how-to.md](docs/how-to.md). Every tool and every setup task, with what it
+does and what it depends on: [docs/tools-and-tasks.md](docs/tools-and-tasks.md).
 
 ## AI agent settings
 
-`mise run setup-agents` sets up Claude Code and VSCode together. To change which
-marketplaces or plugins you get, edit the lists at the top of
-`.mise/tasks/setup-agents`.
+`mise run setup-agents` is the one task for every agent. It runs these steps in order and
+reports each step that failed:
 
-### Claude Code plugins
-
-All of them come from one marketplace, [`acefei/agent-accelerator`](https://github.com/acefei/agent-accelerator),
-which re-publishes the external plugins at a pinned commit. What each one is for, and what
-it costs you in context:
-
-| Plugin | For | Context |
+| Step | Source | What it does |
 | --- | --- | --- |
-| `mattpocock-skills` | Idea → spec → tickets → implementation, with grilling up front | ~1.2k tok |
-| `accelerator-core` | Speak replies aloud; safe remote work over SSH | ~190 tok |
-| `accelerator-loops` | Long jobs that run to a checkable finish line | ~150 tok |
-| `simple-english` | ASD-STE100 writing skill + the `simple-english` output style | ~150 tok |
-| `gh-skills` | `gh` and `gh-skill` skills from `cli/cli` | ~90 tok |
+| VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
+| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings, links `CLAUDE.md`, registers the marketplace, installs the plugins |
+| Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings and `models.json`, links the lint files, installs the extensions, tests the models |
+| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Claude Code and Pi |
+| Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then removes the duplicates it can prove redundant and reports the rest |
 
-That context cost is paid in **every** session — run `claude plugin details <plugin>`
-for the current figure before you add a plugin.
+A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
+Claude Code, Pi or Herdr fails the task. Change what gets installed by editing the
+lists at the top of the matching file: `CLAUDE_MARKETPLACES` and `CLAUDE_PLUGINS`, `PI_PACKAGES`,
+`SKILL_SETS`. The task depends on `setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
 
-**VSCode** — settings, keybindings, and `extensions.txt` in `agents/vscode/`.
+Details for each agent:
 
+| Doc | Covers |
+| --- | --- |
+| [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` |
+| [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
+| [docs/skills.md](docs/skills.md) | Standalone skills and the duplicate-skill audit |
+| [docs/herdr.md](docs/herdr.md) | The Herdr workspace config and integrations |
+
+## Development
+
+```bash
+mise run bootstrap          # Full setup
+mise run setup-agents       # VSCode, Claude Code, Pi, Herdr, skills
+```

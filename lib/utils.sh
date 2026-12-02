@@ -35,6 +35,22 @@ work_in_temp_dir() {
     trap 'rm -rf "$tempdir"' EXIT
 }
 
+# Run each step (a function) in its own subshell with `set -euo pipefail`. A step stops at its first failing
+# command and cannot leave a `cd` or a trap behind, but a failed step does not stop the next one. Reports the
+# failed steps and returns 1. The caller must not run with `set -e`, or the first failed step would end it.
+run_steps() {
+    local step status failed=()
+    for step in "$@"; do
+        ( set -euo pipefail; "$step" )
+        status=$?
+        [[ $status -eq 0 ]] || failed+=("$step")
+    done
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "Failed steps: ${failed[*]}" >&2
+        return 1
+    fi
+}
+
 # Move an existing path aside before this repo replaces it.
 #
 # Never overwrite an existing backup. A file is original only once: a second run
@@ -61,7 +77,7 @@ backup_once() {
 # lives in $HOME until the next setup run silently overwrites it.
 #
 # Only for files no tool writes. Anything a tool rewrites needs a copy or an
-# include instead -- see setup-git for the include pattern.
+# include instead -- see setup_git in lib/dotfiles.sh for the include pattern.
 link_config() {
     local src=$1 dest=$2
     [[ "$dest" == */* ]] && mkdir -p "${dest%/*}"
