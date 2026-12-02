@@ -6,7 +6,8 @@ case ${0##*/} in
     ccc) agent=claude ;;
     *) echo 'Invoke this launcher as pic, cpc, or ccc.' >&2; exit 2 ;;
 esac
-dir=$(dirname "$(realpath "$0")")
+script=$(command -v "$0" 2>/dev/null || echo "$0")
+dir=$(dirname "$(realpath "$script")")
 if ! command -v docker >/dev/null 2>&1; then
     echo 'docker not found. On Linux run: mise run setup-system' >&2
     exit 1
@@ -30,20 +31,162 @@ if [[ $workspace == *:* ]]; then
     echo 'Docker volume syntax does not support a workspace path containing a colon.' >&2
     exit 1
 fi
-ensure_image
-flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
-if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
-home_volume="coding-agent-$uid-$agent"
-# Optional extension, so company or machine-specific mounts live outside this repo.
-# It may append to `flags` and change `home_volume`; docker is still run below. It is
-# sourced before the Herdr hint, so helpers it starts do not look like the agent.
-hook="${AGENT_LAUNCHER_HOOKS:-$HOME/.config/agent-launcher}/$agent.bash"
-if [[ -e $hook ]]; then
-    if [[ -f $hook && -O $hook ]]; then
-        source "$hook"
-    else
-        echo "Ignoring $hook: it must be a regular file you own." >&2
-    fi
+# Your home directory, or a directory that contains it, is not a workspace: the agent
+# would see everything in it, including the keys and tokens that are deliberately not
+# mounted (~/.ssh, other tools' credentials).
+home_real=$(cd "$HOME" && pwd -P)
+if [[ $home_real == "$workspace" || $home_real == "$workspace"/* ]]; then
+    echo "Run this from a project directory: $workspace contains your home directory." >&2
+    exit 1
 fi
+ensure_image
+
+CONTAINER_HOME=/home/agent
+mounts_dir="$HOME/.config/agent-launcher"
+
+# The agent's container home is a real directory under $HOME: visible, easy to
+# back up, and not removed by a plain `docker system prune`. It holds logins, so it
+# is private to you.
+home_host="$HOME/.local/share/agent-home/$agent"
+mkdir -p "$home_host"
+chmod 700 "$home_host"
+
+# Docker sorts mounts by their target path, so the order of these flags does not matter.
+flags=(--rm --init -i -w /workspace \
+    -v "$workspace:/workspace" \
+    --mount "type=bind,source=$home_host,target=$CONTAINER_HOME")
+if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
+
+warn() {
+    echo "agent-launcher: $*" >&2
+}
+
+# Where a host path appears in the container when the user names no target: a path
+# under the host $HOME lands under the container home (so ~/.kube is still ~/.kube),
+# any other path keeps its own path.
+default_target() {
+    if [[ $1 == "$HOME"/* ]]; then
+        echo "$CONTAINER_HOME/${1#"$HOME"/}"
+    else
+        echo "$1"
+    fi
+}
+
+# Create the mount point inside the agent home as you. Otherwise Docker creates it
+# (and any missing parent, such as ~/.config) owned by root, which the agent cannot
+# write to and you cannot delete without sudo.
+prepare_mount_point() {
+    local src=$1 tgt=$2 rel
+    [[ $tgt == "$CONTAINER_HOME"/* ]] || return 0
+    rel=${tgt#"$CONTAINER_HOME"/}
+    [[ $rel == *..* ]] && return 0
+    if [[ -d $src ]]; then
+        mkdir -p "$home_host/$rel"
+    else
+        mkdir -p "$(dirname "$home_host/$rel")"
+        if [[ ! -e $home_host/$rel ]]; then : > "$home_host/$rel"; fi
+    fi
+}
+
+# add_host_mount <host path> <container path> [ro]
+# Bind-mounts an existing host path, writable unless the third argument is "ro".
+# Returns 1 without adding anything when the path is missing or cannot be used.
+add_host_mount() {
+    local src=$1 tgt=$2 perms=${3:-rw} mount
+    [[ -e $src ]] || return 1
+    if [[ $src == *,* || $tgt == *,* ]]; then
+        warn "skipping $src: a comma in a mount path is not supported."
+        return 1
+    fi
+    prepare_mount_point "$src" "$tgt"
+    mount="type=bind,source=$src,target=$tgt"
+    if [[ $perms == ro ]]; then mount+=",readonly"; fi
+    flags+=(--mount "$mount")
+}
+
+# Config from the host, writable both ways: a skill edited on the host is live in
+# the container at the next command, and what the agent writes lands back on the host.
+# Optional: an agent whose directory does not exist on the host simply does not get it.
+case $agent in
+    claude)   add_host_mount "$HOME/.claude"     "$CONTAINER_HOME/.claude"     || true ;;
+    pi)       add_host_mount "$HOME/.pi"         "$CONTAINER_HOME/.pi"         || true ;;
+    copilot)  add_host_mount "$HOME/.config/gh"  "$CONTAINER_HOME/.config/gh"  || true ;;
+esac
+# Skills shared by Claude and Pi.
+add_host_mount "$HOME/.agents" "$CONTAINER_HOME/.agents" || true
+
+# SSH keys are never mounted. The container gets your ssh-agent instead, so it can
+# use the keys without being able to read or copy them. Host names it already knows
+# come along read-only.
+forward_ssh_agent() {
+    if [[ $(uname -s) == Darwin ]]; then
+        # Docker Desktop publishes the macOS agent at this fixed path in its VM.
+        [[ -n ${SSH_AUTH_SOCK:-} ]] || return 0
+        flags+=(--mount "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock" \
+            -e "SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock")
+    elif [[ -S ${SSH_AUTH_SOCK:-} ]]; then
+        if [[ $SSH_AUTH_SOCK == *,* ]]; then
+            warn "not forwarding ssh-agent: a comma in SSH_AUTH_SOCK is not supported."
+            return 0
+        fi
+        flags+=(--mount "type=bind,source=$SSH_AUTH_SOCK,target=/run/ssh-agent.sock" \
+            -e "SSH_AUTH_SOCK=/run/ssh-agent.sock")
+    fi
+}
+forward_ssh_agent
+if [[ -f $HOME/.ssh/known_hosts ]]; then
+    add_host_mount "$HOME/.ssh/known_hosts" "$CONTAINER_HOME/.ssh/known_hosts" ro || true
+fi
+
+# read_mounts_file <file>
+# Extra mounts, one per line:  host-path[:container-path][:ro|:rw]
+# Writable unless :ro. Blank lines and # comments are skipped. A leading ~ and $HOME
+# or ${HOME} are expanded. Without a container path, a path under your home appears
+# under /home/agent (see default_target). Anything skipped is reported.
+read_mounts_file() {
+    local file=$1 line src rest tgt perms
+    [[ -e $file ]] || return 0
+    if [[ ! -f $file || ! -O $file ]]; then
+        warn "ignoring $file: it must be a regular file you own."
+        return 0
+    fi
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        line=${line%"${line##*[![:space:]]}"}
+        [[ -z $line || $line == \#* ]] && continue
+        line=${line//\$\{HOME\}/$HOME}
+        line=${line//\$HOME/$HOME}
+        case $line in "~"|"~/"*) line="$HOME${line#\~}" ;; esac
+
+        src=${line%%:*}
+        rest=${line#"$src"}
+        rest=${rest#:}
+        perms=rw
+        tgt=""
+        case $rest in
+            "") ;;
+            ro|rw) perms=$rest ;;
+            *:ro|*:rw) perms=${rest##*:}; tgt=${rest%:*} ;;
+            *) tgt=$rest ;;
+        esac
+        if [[ $src != /* ]]; then
+            warn "skipping '$line' in $file: the host path must be absolute."
+            continue
+        fi
+        if [[ ! -e $src ]]; then
+            warn "skipping $src ($file): not found."
+            continue
+        fi
+        if [[ -z $tgt ]]; then tgt=$(default_target "$src"); fi
+        if [[ $tgt != /* ]]; then
+            warn "skipping '$line' in $file: the container path must be absolute."
+            continue
+        fi
+        add_host_mount "$src" "$tgt" "$perms" || true
+    done < "$file"
+}
+read_mounts_file "$mounts_dir/mounts.conf"
+read_mounts_file "$mounts_dir/mounts.$agent.conf"
+
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
-exec docker run --pull=never "${flags[@]}" --mount "type=volume,source=$home_volume,target=/home/agent" "$image" "$agent" "$@"
+exec docker run --pull=never "${flags[@]}" "$image" "$agent" "$@"
