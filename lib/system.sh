@@ -5,6 +5,8 @@
 # for root, so it is safe to run unattended. Anything here prints what it will run
 # with sudo, asks first, and does nothing without a terminal.
 
+DOCKER_INSTALL_URL="https://get.docker.com"
+
 setup_docker() {
     if docker info >/dev/null 2>&1; then
         echo "Docker is already usable: nothing to do."
@@ -18,16 +20,16 @@ setup_docker() {
         echo "CI: skipping the sudo install of Docker."
         return 0
     fi
-    if ! command -v apt-get >/dev/null 2>&1; then
-        echo "Only apt is supported here. Install Docker Engine: https://docs.docker.com/engine/install/" >&2
-        return 1
-    fi
     if [[ ! -t 0 ]]; then
         echo "Run 'mise run setup-system' in a terminal: it asks before using sudo." >&2
         return 1
     fi
+    local tool
+    for tool in curl sudo; do
+        command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required." >&2; return 1; }
+    done
 
-    local user need_package=0 need_group=0
+    local user need_package=0 need_group=0 script=""
     user=$(id -un)
     command -v docker >/dev/null 2>&1 || need_package=1
     id -nG "$user" | tr ' ' '\n' | grep -qx docker || need_group=1
@@ -37,11 +39,17 @@ setup_docker() {
         return 1
     fi
 
-    echo "This will run with sudo:"
     if (( need_package )); then
-        echo "  apt-get update"
-        echo "  apt-get install -y docker.io"
+        # Docker's documented order: download, review with --dry-run, then run as root.
+        # Never pipe it into sh: a dropped connection could run half a script as root.
+        script=$(mktemp)
+        trap "rm -f '$script'" EXIT
+        curl -fsSL "$DOCKER_INSTALL_URL" -o "$script"
+        echo "Steps $DOCKER_INSTALL_URL would run (from its --dry-run):"
+        sh "$script" --dry-run
     fi
+    echo "This will run with sudo:"
+    (( need_package )) && echo "  sh <downloaded $DOCKER_INSTALL_URL script>"
     if (( need_group )); then
         echo "  usermod -aG docker $user"
         echo "Members of the docker group are root-equivalent on this machine."
@@ -54,12 +62,7 @@ setup_docker() {
     fi
 
     sudo -v
-    if (( need_package )); then
-        sudo apt-get update
-        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
-    fi
-    if (( need_group )); then
-        sudo usermod -aG docker "$user"
-    fi
+    (( need_package )) && sudo sh "$script"
+    (( need_group )) && sudo usermod -aG docker "$user"
     echo "Done. Log out and back in (or run 'newgrp docker') so the docker group applies."
 }

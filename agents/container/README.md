@@ -8,7 +8,7 @@ directly to the selected CLI. The launcher handles setup itself.
 ## Install
 
 Docker must be installed first. On Linux, `mise run setup-system` installs it
-(it uses `sudo`, shows the commands and asks first); on macOS install Docker Desktop or OrbStack.
+(it uses `sudo`, shows what the Docker install script will run and asks first); on macOS install Docker Desktop or OrbStack.
 
 `mise run setup-dotfiles` links every script in `utility/` into `~/.local/bin`,
 including `pic`, `cpc` and `ccc`. Each is a symlink to `agent-launcher`, which
