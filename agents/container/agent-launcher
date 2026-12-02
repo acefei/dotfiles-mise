@@ -34,5 +34,16 @@ ensure_image
 flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
 home_volume="coding-agent-$uid-$agent"
+# Optional extension, so company or machine-specific mounts live outside this repo.
+# It may append to `flags` and change `home_volume`; docker is still run below. It is
+# sourced before the Herdr hint, so helpers it starts do not look like the agent.
+hook="${AGENT_LAUNCHER_HOOKS:-$HOME/.config/agent-launcher}/$agent.bash"
+if [[ -e $hook ]]; then
+    if [[ -f $hook && -O $hook ]]; then
+        source "$hook"
+    else
+        echo "Ignoring $hook: it must be a regular file you own." >&2
+    fi
+fi
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
 exec docker run --pull=never "${flags[@]}" --mount "type=volume,source=$home_volume,target=/home/agent" "$image" "$agent" "$@"
