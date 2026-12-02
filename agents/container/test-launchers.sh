@@ -157,12 +157,12 @@ test_ssh_mounted_for_all_agents() {
     make_host_dir ".ssh"
     for agent_cmd in pic cpc ccc; do
         launch "$agent_cmd"
-        check_true "$agent_cmd has ~/.ssh -> /home/agent/.ssh" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
+        check_true "$agent_cmd has ~/.ssh -> /home/agent/.ssh (readonly)" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh,readonly"
     done
 }
 
 test_agent_specific_config_mounted() {
-    section "agent-specific config dirs mounted"
+    section "agent-specific config dirs mounted (readonly)"
     make_host_dir ".ssh"
     make_host_dir ".agents"
     make_host_dir ".claude"
@@ -170,24 +170,24 @@ test_agent_specific_config_mounted() {
     make_host_dir ".config/gh"
 
     launch ccc
-    check_true "claude gets ~/.claude" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
-    check_true "claude gets shared skills ~/.agents" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
-    check_false "claude does NOT get ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
+    check_true "claude gets ~/.claude (readonly)" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude,readonly"
+    check_true "claude gets shared skills ~/.agents (readonly)" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents,readonly"
+    check_false "claude does NOT get ~/.pi" run_has_arg "type=bind,source=$HOME/.pi"
 
     launch pic
-    check_true "pi gets ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
-    check_false "pi does NOT get ~/.claude" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+    check_true "pi gets ~/.pi (readonly)" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi,readonly"
+    check_false "pi does NOT get ~/.claude" run_has_arg "type=bind,source=$HOME/.claude"
 
     launch cpc
-    check_true "copilot gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+    check_true "copilot gets ~/.config/gh (readonly)" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh,readonly"
 }
 
 test_missing_host_dir_skipped() {
     section "missing host dirs silently skipped"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     launch ccc
-    check_false "no ~/.ssh mount" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
-    check_false "no ~/.claude mount" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+    check_false "no ~/.ssh mount" run_has_arg "type=bind,source=$HOME/.ssh"
+    check_false "no ~/.claude mount" run_has_arg "type=bind,source=$HOME/.claude"
 }
 
 # --- mounts.conf ---
@@ -195,21 +195,31 @@ test_missing_host_dir_skipped() {
 write_mounts_conf() { mkdir -p "$HOME/.config/agent-launcher"; printf '%s\n' "$@" > "$HOME/.config/agent-launcher/mounts.conf"; }
 
 test_mounts_conf_simple_path() {
-    section "mounts.conf — simple path"
+    section "mounts.conf — simple path (default readonly)"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     make_host_dir ".ssh"; make_host_dir ".kube"
     write_mounts_conf "# my cloud config" "$HOME/.kube"
     launch ccc
-    check_true "~/.kube mounted" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+    check_true "~/.kube mounted readonly by default" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube,readonly"
 }
 
 test_mounts_conf_custom_target_and_ro() {
-    section "mounts.conf — custom target + readonly"
+    section "mounts.conf — custom target, explicit readonly"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     make_host_dir ".ssh"; make_host_dir ".azure"
     write_mounts_conf "$HOME/.azure:/home/agent/.azure:ro"
     launch ccc
     check_true "custom target + readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+}
+
+test_mounts_conf_writable() {
+    section "mounts.conf — :rw for writable mounts"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
+    make_host_dir ".ssh"; make_host_dir ".azure"
+    write_mounts_conf "$HOME/.azure:/home/agent/.azure:rw"
+    launch ccc
+    check_true ":rw mount has no readonly flag" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure"
+    check_false ":rw mount does NOT have readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
 }
 
 test_mounts_conf_nonexistent_skipped() {
@@ -218,7 +228,7 @@ test_mounts_conf_nonexistent_skipped() {
     make_host_dir ".ssh"
     write_mounts_conf "/tmp/surely-does-not-exist-xyz"
     launch ccc
-    check_false "nonexistent path not mounted" run_has_arg "type=bind,source=/tmp/surely-does-not-exist-xyz,target=/tmp/surely-does-not-exist-xyz"
+    check_false "nonexistent path not mounted" run_has_arg "type=bind,source=/tmp/surely-does-not-exist-xyz"
 }
 
 # ---------------------------------------------------------------------------
@@ -235,6 +245,7 @@ main() {
     test_missing_host_dir_skipped
     test_mounts_conf_simple_path
     test_mounts_conf_custom_target_and_ro
+    test_mounts_conf_writable
     test_mounts_conf_nonexistent_skipped
 
     echo
