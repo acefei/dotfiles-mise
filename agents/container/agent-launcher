@@ -35,60 +35,35 @@ flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
 home_volume="coding-agent-$uid-$agent"
 
-# Default host paths to bind-mount into the container. Each entry is a directory on
-# the host; it is mounted at the same absolute path inside the container when it
-# exists. Add more in the mounts.conf file described below.
+# Default host paths to bind-mount. Only added if the path exists on the host.
 default_mounts=(
     "$HOME/.ssh"
     "$HOME/.config/agent-launcher"
 )
-
-# Append a bind mount for a host path if that path actually exists.
 add_host_mount() {
-    local src=$1 target=${2:-$1} readonly_flag=${3:-}
-    if [[ ! -e $src ]]; then return 0; fi
-    local mount="type=bind,source=$src,target=$target"
-    [[ $readonly_flag == ro ]] && mount+=",readonly"
-    flags+=(--mount "$mount")
+    local src=$1
+    [[ ! -e $src ]] && return
+    flags+=(--mount "type=bind,source=$src,target=$src")
 }
+for p in "${default_mounts[@]}"; do add_host_mount "$p"; done
 
-for host_path in "${default_mounts[@]}"; do
-    add_host_mount "$host_path"
-done
-
-# Additional mounts from the user's config file. Paths are one per line and may use
-# $HOME or ~. Two forms are accepted:
-#     /host/path                 -> mounted at the same path inside the container
-#     /host/path:/container/path[:ro]
-# Blank lines and lines starting with '#' are ignored.
-mounts_conf="${AGENT_LAUNCHER_HOOKS:-$HOME/.config/agent-launcher}/mounts.conf"
-if [[ -f $mounts_conf && -O $mounts_conf ]]; then
+# Additional mounts from ~/.config/agent-launcher/mounts.conf — one path per line.
+# Lines starting with '#' are ignored. Expand ~ or $HOME at will.
+# See README.md for the full format (/host:/container[:ro]).
+mc="$HOME/.config/agent-launcher/mounts.conf"
+if [[ -f $mc && -O $mc ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
-        # Trim leading/trailing whitespace
-        line=${line#"${line%%[![:space:]]*}"}
-        line=${line%"${line##*[![:space:]]}"}
+        line=${line#${line%%[![:space:]]*}}
+        line=${line%${line##*[![:space:]]}}
         [[ -z $line || $line == \#* ]] && continue
-        # Expand ~ and $HOME
-        case $line in
-            ~*) line="$HOME${line#\~}" ;;
-            \$HOME*) eval "line=${line}" ;;
-        esac
+        case $line in ~*) line="$HOME${line#\~}" ;; esac
         IFS=':' read -r src tgt ro <<< "$line"
-        add_host_mount "$src" "${tgt:-}" "${ro:-}"
-    done < "$mounts_conf"
+        [[ -e $src ]] || continue
+        mount="type=bind,source=$src,target=${tgt:-$src}"
+        [[ $ro == ro ]] && mount+=",readonly"
+        flags+=(--mount "$mount")
+    done < "$mc"
 fi
 
-# Optional per-agent hook, so company or machine-specific mounts live outside this repo.
-# It may append to `flags` and change `home_volume`; docker is still run below. It is
-# sourced before the Herdr hint, so helpers it starts do not look like the agent.
-hooks_dir="${AGENT_LAUNCHER_HOOKS:-$HOME/.config/agent-launcher}"
-hook="$hooks_dir/$agent.bash"
-if [[ -e $hook ]]; then
-    if [[ -f $hook && -O $hook ]]; then
-        source "$hook"
-    else
-        echo "Ignoring $hook: it must be a regular file you own." >&2
-    fi
-fi
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
 exec docker run --pull=never "${flags[@]}" --mount "type=volume,source=$home_volume,target=/home/agent" "$image" "$agent" "$@"

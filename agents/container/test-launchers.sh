@@ -49,14 +49,12 @@ STUB
     chmod +x "$scratch/docker"
 }
 
-# Run with an empty HOME and an empty hooks directory, so the developer's own hooks
-# and settings cannot change the result.
+# Run with an empty HOME, so the developer's own settings cannot change the result.
 setup_environment() {
-    mkdir "$scratch/home" "$scratch/project" "$scratch/hooks"
+    mkdir "$scratch/home" "$scratch/project"
     write_docker_stub
     export HOME="$scratch/home"
     export PATH="$scratch:$launcher_dir/../../utility:$PATH"
-    export AGENT_LAUNCHER_HOOKS="$scratch/hooks"
     unset HERDR_AGENT HERDR_ENV
     cd "$scratch/project" || exit 1
 }
@@ -148,11 +146,6 @@ check_false() {
     fi
 }
 
-clear_hooks() {
-    rm -rf "$scratch/hooks"
-    mkdir "$scratch/hooks"
-}
-
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -213,57 +206,13 @@ test_direct_invocation_is_rejected() {
     check "docker is not called" "" "$(docker_calls)"
 }
 
-# A hook at $AGENT_LAUNCHER_HOOKS/<agent>.bash may add docker flags and pick another
-# home volume. It runs before the Herdr hint is set, and only for its own agent.
-test_hook_adds_mount_and_volume() {
-    section "a claude hook adds a mount and changes the home volume"
-    clear_hooks
-    cat > "$scratch/hooks/claude.bash" <<'HOOK'
-[[ -z ${HERDR_AGENT:-} ]] || exit 91
-flags+=(--mount "type=bind,source=/host/cfg,target=/cfg,readonly")
-home_volume="$home_volume-extra"
-HOOK
-    HERDR_ENV=1 launch ccc 'two words' ''
-    check "launch succeeds, so the hook saw no Herdr hint yet" "$STUB_EXIT" "$status"
-    check_true "the extra mount reaches docker run" run_has_arg "type=bind,source=/host/cfg,target=/cfg,readonly"
-    check_true "the home volume is the one the hook chose" run_has_arg "$(home_volume_arg claude-extra)"
-    check "the Herdr hint is set after the hook" claude "$(run_herdr_agent)"
-
-    section "the claude hook does not affect pic"
-    HERDR_ENV=1 launch pic 'two words' ''
-    check "exit status is docker's" "$STUB_EXIT" "$status"
-    check_false "no extra mount" run_has_arg "type=bind,source=/host/cfg,target=/cfg,readonly"
-    check_true "normal home volume" run_has_arg "$(home_volume_arg pi)"
-    clear_hooks
-}
-
-test_failing_hook_stops_the_launch() {
-    section "a hook that exits non-zero"
-    clear_hooks
-    echo 'exit 5' > "$scratch/hooks/claude.bash"
-    launch ccc
-    check "exit status is the hook's" 5 "$status"
-    check "docker run is never reached" "image" "$(docker_calls)"
-    clear_hooks
-}
-
-test_hook_must_be_a_regular_file() {
-    section "a hook that is a directory"
-    clear_hooks
-    mkdir "$scratch/hooks/claude.bash"
-    launch ccc 'two words' ''
-    check "the launch still goes ahead" "$STUB_EXIT" "$status"
-    check_true "tells the user the hook was ignored" output_mentions "regular file you own"
-    clear_hooks
-}
-
 # ---------------------------------------------------------------------------
 # Default mounts and mounts.conf
 # ---------------------------------------------------------------------------
 
 test_default_mounts_exist() {
     section "default mounts are added when the host paths exist"
-    clear_hooks
+    rm -rf "$HOME/.ssh" "$HOME/.config"
     mkdir -p "$HOME/.ssh" "$HOME/.config/agent-launcher"
     launch ccc
     check_true "~/.ssh is bound into the container" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
@@ -272,8 +221,6 @@ test_default_mounts_exist() {
 
 test_default_mounts_missing() {
     section "default mounts are skipped when the host paths do not exist"
-    clear_hooks
-    # HOME was already created empty by setup_environment; ensure nothing inside
     rm -rf "$HOME/.ssh" "$HOME/.config"
     launch ccc
     check_false "no ~/.ssh mount when ~/.ssh is absent" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
@@ -282,16 +229,9 @@ test_default_mounts_missing() {
 
 test_mounts_conf_simple() {
     section "mounts.conf simple paths"
-    clear_hooks
-    mkdir -p "$HOME/.ssh" "$HOME/.kube"
-    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<'EOF'
-# Cloud/PaaS config
-/home/user/.kube
-EOF
-    # the /home/user/.kube line won't resolve (it's not our HOME), so create it
-    mkdir -p /home/user/.kube 2>/dev/null || true
-    # instead, test with a real path from HOME that exists
-    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+    rm -rf "$HOME/.ssh" "$HOME/.config"
+    mkdir -p "$HOME/.ssh" "$HOME/.kube" "$HOME/.config/agent-launcher"
+    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
 $HOME/.kube
 EOF
     launch ccc
@@ -300,9 +240,9 @@ EOF
 
 test_mounts_conf_custom_target() {
     section "mounts.conf with custom target and readonly"
-    clear_hooks
-    mkdir -p "$HOME/.ssh" "$HOME/.azure"
-    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+    rm -rf "$HOME/.ssh" "$HOME/.config"
+    mkdir -p "$HOME/.ssh" "$HOME/.azure" "$HOME/.config/agent-launcher"
+    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
 $HOME/.azure:/home/agent/.azure:ro
 EOF
     launch ccc
@@ -311,9 +251,9 @@ EOF
 
 test_mounts_conf_comments_and_blanks() {
     section "mounts.conf ignores comments and blank lines"
-    clear_hooks
-    mkdir -p "$HOME/.ssh" "$HOME/.cache"
-    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+    rm -rf "$HOME/.ssh" "$HOME/.config"
+    mkdir -p "$HOME/.ssh" "$HOME/.cache" "$HOME/.config/agent-launcher"
+    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
 
 # This is a comment
 
@@ -333,9 +273,6 @@ main() {
     test_build_failure_is_reported
     test_daemon_failure_is_reported
     test_direct_invocation_is_rejected
-    test_hook_adds_mount_and_volume
-    test_failing_hook_stops_the_launch
-    test_hook_must_be_a_regular_file
     test_default_mounts_exist
     test_default_mounts_missing
     test_mounts_conf_simple
