@@ -27,12 +27,43 @@ Deleting a volume clears that CLI's saved login and session data.
 The three names are symlinks to one script. Inside Herdr, it marks the host
 Docker client with the selected agent kind; no Herdr socket is mounted.
 
+## Default mounts and mounts.conf
+
+Every launcher automatically bind-mounts these host paths into the container
+**when they exist**, skipping silently if absent:
+
+| Host path | Mounted at | Purpose |
+|-----------|------------|---------|
+| `~/.ssh` | `~/.ssh` | SSH keys for git over SSH |
+| `~/.config/agent-launcher` | same path | The mounts.conf and per-agent hooks |
+
+The workspace (`$PWD`) is always mounted at `/workspace` and each agent has its
+own persistent Docker home volume at `/home/agent`.
+
+To mount additional directories — cloud CLI configs, kubeconfig, Docker
+credentials, caches — add one path per line to
+`~/.config/agent-launcher/mounts.conf` (or `$AGENT_LAUNCHER_HOOKS/mounts.conf`):
+
+```
+# mount at the same path inside the container
+~/.kube
+~/.azure
+
+# custom target, optionally readonly
+~/.aws:/home/agent/.aws
+~/.cache/pip:/host-cache/pip:ro
+```
+
+Blank lines and lines starting with `#` are ignored. The file must be a regular
+file you own. Paths that do not exist on the host are skipped.
+
 ## Extending a launcher
 
-To add mounts or other `docker run` flags for one agent without forking the launcher,
-put a bash file at `~/.config/agent-launcher/<agent>.bash` (`claude`, `copilot` or
+For per-agent overrides or flags that mounts.conf cannot express, put a bash
+file at `~/.config/agent-launcher/<agent>.bash` (`claude`, `copilot` or
 `pi`; set `AGENT_LAUNCHER_HOOKS` to use another directory). The launcher sources it
-just before `docker run`, if it is a regular file you own. A hook may:
+just before `docker run`, after the default mounts and mounts.conf have been added.
+A hook may:
 
 - append to the `flags` array, for example `flags+=(--mount "type=bind,source=$HOME/.config/x,target=/x,readonly")`;
 - change `home_volume` to give the agent a separate home volume;

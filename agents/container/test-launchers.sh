@@ -258,6 +258,73 @@ test_hook_must_be_a_regular_file() {
 }
 
 # ---------------------------------------------------------------------------
+# Default mounts and mounts.conf
+# ---------------------------------------------------------------------------
+
+test_default_mounts_exist() {
+    section "default mounts are added when the host paths exist"
+    clear_hooks
+    mkdir -p "$HOME/.ssh" "$HOME/.config/agent-launcher"
+    launch ccc
+    check_true "~/.ssh is bound into the container" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
+    check_true "agent-launcher config dir is bound in" run_has_arg "type=bind,source=$HOME/.config/agent-launcher,target=$HOME/.config/agent-launcher"
+}
+
+test_default_mounts_missing() {
+    section "default mounts are skipped when the host paths do not exist"
+    clear_hooks
+    # HOME was already created empty by setup_environment; ensure nothing inside
+    rm -rf "$HOME/.ssh" "$HOME/.config"
+    launch ccc
+    check_false "no ~/.ssh mount when ~/.ssh is absent" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
+    check_false "no agent-launcher config mount when absent" run_has_arg "type=bind,source=$HOME/.config/agent-launcher,target=$HOME/.config/agent-launcher"
+}
+
+test_mounts_conf_simple() {
+    section "mounts.conf simple paths"
+    clear_hooks
+    mkdir -p "$HOME/.ssh" "$HOME/.kube"
+    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<'EOF'
+# Cloud/PaaS config
+/home/user/.kube
+EOF
+    # the /home/user/.kube line won't resolve (it's not our HOME), so create it
+    mkdir -p /home/user/.kube 2>/dev/null || true
+    # instead, test with a real path from HOME that exists
+    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+$HOME/.kube
+EOF
+    launch ccc
+    check_true "mounts.conf entry added as bind mount" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+}
+
+test_mounts_conf_custom_target() {
+    section "mounts.conf with custom target and readonly"
+    clear_hooks
+    mkdir -p "$HOME/.ssh" "$HOME/.azure"
+    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+$HOME/.azure:/home/agent/.azure:ro
+EOF
+    launch ccc
+    check_true "custom target respected" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+}
+
+test_mounts_conf_comments_and_blanks() {
+    section "mounts.conf ignores comments and blank lines"
+    clear_hooks
+    mkdir -p "$HOME/.ssh" "$HOME/.cache"
+    cat > "$AGENT_LAUNCHER_HOOKS/mounts.conf" <<EOF
+
+# This is a comment
+
+$HOME/.cache
+EOF
+    launch ccc
+    check_true "the real path is mounted" run_has_arg "type=bind,source=$HOME/.cache,target=$HOME/.cache"
+    check_false "no comment garbage in docker args" run_has_arg "# This is a comment"
+}
+
+# ---------------------------------------------------------------------------
 
 main() {
     setup_environment
@@ -269,6 +336,11 @@ main() {
     test_hook_adds_mount_and_volume
     test_failing_hook_stops_the_launch
     test_hook_must_be_a_regular_file
+    test_default_mounts_exist
+    test_default_mounts_missing
+    test_mounts_conf_simple
+    test_mounts_conf_custom_target
+    test_mounts_conf_comments_and_blanks
 
     echo
     echo "$passed passed, $failed failed"
