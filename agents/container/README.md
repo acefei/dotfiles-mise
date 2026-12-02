@@ -26,13 +26,14 @@ Docker client with the selected agent kind; no Herdr socket is mounted.
 
 ## Mounts
 
-Everything is writable by design. The container works on the same files as your
-host, so an edit on either side is visible to the other immediately.
+The container works on the same files as your host, so an edit on either side is
+visible to the other immediately. Only the paths below are shared, and your SSH keys
+are not among them.
 
 ### Agent home
 
 Each agent's container home is a real directory under `$HOME`, created on first
-launch:
+launch with mode `0700` because it holds that CLI's login:
 
 ```
 ~/.local/share/agent-home/claude/    <- ccc's /home/agent
@@ -40,14 +41,15 @@ launch:
 ~/.local/share/agent-home/copilot/   <- cpc's /home/agent
 ```
 
-It is a normal directory, so you can list, copy or delete it, and it survives
-`docker system prune`. Deleting it clears that CLI's saved login and session data.
+It is a normal directory, so you can list, copy or delete it, and a plain
+`docker system prune` leaves it alone. Deleting it clears that CLI's saved login and
+session data. The launcher creates the mount points inside it as you, so nothing in it
+is owned by root.
 
 ### Host config, mounted read-write
 
 | Host path | Mounted at | Used by |
 |-----------|------------|---------|
-| `~/.ssh` | `/home/agent/.ssh` | all agents |
 | `~/.agents` | `/home/agent/.agents` | all agents (shared skills) |
 | `~/.claude` | `/home/agent/.claude` | `ccc` |
 | `~/.pi` | `/home/agent/.pi` | `pic` |
@@ -57,19 +59,34 @@ Because these are writable binds, a skill edited on the host is live in the
 container at the next command, and what the agent writes (tokens, session state,
 skill data) lands back on the host. There is one state, not a container copy.
 
-A mount is added only when the host path exists; missing ones are skipped
-silently.
+That also means code running in the container can change these files, and some of
+them run on the host later (for example hooks in `~/.claude/settings.json`), and
+`~/.config/gh` holds a GitHub token. Mount only what you accept an agent writing to.
+A mount is added only when the host path exists.
+
+### SSH
+
+`~/.ssh` is never mounted, so a private key cannot be read or copied by the agent.
+Instead the launcher forwards your running ssh-agent, and the agent can use your keys
+(`git` over SSH, `ssh`) without seeing them:
+
+- Linux: the socket in `$SSH_AUTH_SOCK` is mounted at `/run/ssh-agent.sock`.
+- macOS: the Docker Desktop agent socket `/run/host-services/ssh-auth.sock` is mounted.
+
+With no agent running, nothing is forwarded; start one and add a key (`ssh-add`).
+If `~/.ssh/known_hosts` exists it is mounted read-only so known hosts are not asked
+about again.
 
 ### Mounting more paths
 
 Add one path per line to `~/.config/agent-launcher/mounts.conf`. Entries are
-writable unless you append `:ro`.
+writable unless you add `:ro`.
 
 ```
 # Cloud and container credentials
 $HOME/.kube
 $HOME/.azure
-$HOME/.aws:/home/agent/.aws
+$HOME/.aws:/opt/aws
 $HOME/.docker/config.json
 
 # Read-only caches
@@ -78,14 +95,19 @@ $HOME/.cache/pip:ro
 
 | Syntax | Result |
 |--------|--------|
-| `path` | writable, mounted at the same path |
+| `path` | writable, at the same place under `/home/agent` (`$HOME/.kube` becomes `/home/agent/.kube`); a path outside your home keeps its own path |
 | `path:target` | writable, mounted at `target` |
-| `path:ro` | read-only, same path |
+| `path:ro` | read-only, same place as above |
 | `path:target:ro` | read-only, mounted at `target` |
 
-Blank lines and lines starting with `#` are ignored, and a leading `~` is
-expanded. The file must be a regular file you own; paths that do not exist are
-skipped.
+Blank lines and lines starting with `#` are ignored. A leading `~`, `$HOME` and
+`${HOME}` are expanded. Paths must be absolute and must not contain a comma. The file
+must be a regular file you own. An entry that is skipped (path not found, relative
+path, comma, bad target) is reported on stderr each time you launch.
+
+To give a credential to one CLI only, put it in `mounts.<agent>.conf` next to it
+(`mounts.claude.conf`, `mounts.pi.conf`, `mounts.copilot.conf`). It has the same
+syntax and is read after `mounts.conf`, for that agent only.
 
 ## Tests
 
