@@ -27,6 +27,20 @@ Deleting a volume clears that CLI's saved login and session data.
 The three names are symlinks to one script. Inside Herdr, it marks the host
 Docker client with the selected agent kind; no Herdr socket is mounted.
 
+## Extending a launcher
+
+To add mounts or other `docker run` flags for one agent without forking the launcher,
+put a bash file at `~/.config/agent-launcher/<agent>.bash` (`claude`, `copilot` or
+`pi`; set `AGENT_LAUNCHER_HOOKS` to use another directory). The launcher sources it
+just before `docker run`, if it is a regular file you own. A hook may:
+
+- append to the `flags` array, for example `flags+=(--mount "type=bind,source=$HOME/.config/x,target=/x,readonly")`;
+- change `home_volume` to give the agent a separate home volume;
+- run host-side commands. `HERDR_AGENT` is not set yet, so they are not mistaken for the agent.
+
+A hook that exits non-zero stops the launch. It runs as you with no sandbox, so only
+install hooks you trust. Do not exec `docker` from a hook: the launcher does that.
+
 The launcher workflow runs `bash agents/container/test-launchers.sh` on pull
 requests that change the bundle. You can also run it locally. After building,
 `pic --version`, `cpc --version`, and
