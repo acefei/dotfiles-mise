@@ -31,6 +31,14 @@ if [[ $workspace == *:* ]]; then
     echo 'Docker volume syntax does not support a workspace path containing a colon.' >&2
     exit 1
 fi
+# Your home directory, or a directory that contains it, is not a workspace: the agent
+# would see everything in it, including the keys and tokens that are deliberately not
+# mounted (~/.ssh, other tools' credentials).
+home_real=$(cd "$HOME" && pwd -P)
+if [[ $home_real == "$workspace" || $home_real == "$workspace"/* ]]; then
+    echo "Run this from a project directory: $workspace contains your home directory." >&2
+    exit 1
+fi
 ensure_image
 
 CONTAINER_HOME=/home/agent

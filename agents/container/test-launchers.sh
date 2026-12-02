@@ -429,6 +429,25 @@ test_mount_points_are_created_by_the_launcher() {
     check_true "known_hosts mount point is a file" test -f "$HOME/.local/share/agent-home/claude/.ssh/known_hosts"
 }
 
+# From your home directory the agent would see ~/.ssh and every other credential, which
+# the launcher deliberately does not mount.
+test_home_is_not_a_workspace() {
+    section "refuses a workspace that is, or contains, your home directory"
+    reset_home
+    cd "$HOME" || return
+    launch ccc
+    check "launching from \$HOME exits 1" 1 "$status"
+    check_true "says to use a project directory" output_mentions "contains your home directory"
+    check "docker is not run" "" "$(docker_calls)"
+    cd "$(dirname "$HOME")" || return
+    launch ccc
+    check "launching from a parent of \$HOME exits 1" 1 "$status"
+    cd "$HOME" && mkdir -p project && cd project || return
+    launch ccc
+    check "a project directory inside \$HOME is fine" "$STUB_EXIT" "$status"
+    cd "$scratch/project" || return
+}
+
 test_workspace_is_always_mounted() {
     section "the workspace is always mounted at /workspace"
     reset_home
@@ -571,6 +590,7 @@ main() {
     test_agent_config_dirs_are_writable
     test_missing_host_dirs_are_skipped
     test_mount_points_are_created_by_the_launcher
+    test_home_is_not_a_workspace
     test_workspace_is_always_mounted
     test_mounts_conf_defaults_to_writable_under_the_agent_home
     test_mounts_conf_keeps_paths_outside_home

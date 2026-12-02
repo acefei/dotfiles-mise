@@ -30,6 +30,10 @@ The container works on the same files as your host, so an edit on either side is
 visible to the other immediately. Only the paths below are shared, and your SSH keys
 are not among them.
 
+Run the agent from a project directory. The launcher refuses to start in your home
+directory, or in a directory that contains it, because the agent would then see
+everything in it, including the credentials that are deliberately not mounted.
+
 ### Agent home
 
 Each agent's container home is a real directory under `$HOME`, created on first
