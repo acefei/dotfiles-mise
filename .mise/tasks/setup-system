@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Install system packages that need sudo (Docker Engine on Linux). Run by hand: not part of bootstrap"
+set -uo pipefail
+source "$MISE_PROJECT_ROOT/lib/utils.sh"
+source "$MISE_PROJECT_ROOT/lib/system.sh"
+
+run_steps setup_docker
