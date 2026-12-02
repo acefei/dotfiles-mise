@@ -7,6 +7,10 @@ case ${0##*/} in
     *) echo 'Invoke this launcher as pic, cpc, or ccc.' >&2; exit 2 ;;
 esac
 dir=$(dirname "$(realpath "$0")")
+if ! command -v docker >/dev/null 2>&1; then
+    echo 'docker not found. On Linux run: mise run setup-system' >&2
+    exit 1
+fi
 digest=$(shasum -a 256 < "$dir/image/Dockerfile")
 uid=$(id -u)
 gid=$(id -g)

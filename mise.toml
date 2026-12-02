@@ -2,6 +2,7 @@
 #
 #   mise run bootstrap      # everything
 #   mise run setup-shell    # just one
+#   mise run setup-system   # sudo installs (Docker); never part of bootstrap
 #   mise tasks              # list them
 #
 # Each task is a script in .mise/tasks/. Tools live in config/mise/tools.toml.

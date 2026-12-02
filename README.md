@@ -25,6 +25,7 @@ dotfiles/
 │   ├── utils.sh                 # Shared bash helpers (is_mac, download, run_steps, …)
 │   ├── shell.sh                 # Steps of setup-shell: bash 5+, completions
 │   ├── dotfiles.sh              # Steps of setup-dotfiles: utility, git, tmux, vim
+│   ├── system.sh                # Step of setup-system (sudo, by hand): Docker Engine
 │   └── agents/                  # One file per agent step of setup-agents
 ├── shell/
 │   ├── profile                  # Interactive shell setup, sourced from ~/.bash_profile
