@@ -8,6 +8,8 @@ SKILLS_CLI="skills@1.9.1"
 SKILL_SETS=(
     "pi mattpocock/skills@49dd158d1076134a641b33efb035946536778336 grilling grill-me"
     "claude-code,pi herdrdev/herdr@2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01 herdr"
+    # Claude Code gets git-worktree from the accelerator-core plugin (lib/agents/claude.sh); only pi needs a copy.
+    "pi acefei/agent-accelerator@3563e11082077b2d2e1a12fe0d91e48ea53c9675 git-worktree"
 )
 
 # Skills that this repo used to install as standalone copies and now gets from a plugin (gh and gh-skill: the gh-skills
