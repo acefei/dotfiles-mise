@@ -49,14 +49,13 @@ STUB
     chmod +x "$scratch/docker"
 }
 
-# Run with an empty HOME and an empty hooks directory, so the developer's own hooks
-# and settings cannot change the result.
+# Run with an empty HOME and no user config, so the developer's own settings cannot
+# change the result.
 setup_environment() {
-    mkdir "$scratch/home" "$scratch/project" "$scratch/hooks"
+    mkdir -p "$scratch/home" "$scratch/project"
     write_docker_stub
     export HOME="$scratch/home"
     export PATH="$scratch:$launcher_dir/../../utility:$PATH"
-    export AGENT_LAUNCHER_HOOKS="$scratch/hooks"
     unset HERDR_AGENT HERDR_ENV
     cd "$scratch/project" || exit 1
 }
@@ -67,8 +66,7 @@ setup_environment() {
 
 # launch <command> [args...]
 # Runs a launcher with a clean record. Afterwards: $status is its exit status and
-# $output is everything it printed. Environment variables written in front of the
-# call, for example `HERDR_ENV=1 launch ccc`, apply to that run only.
+# $output is everything it printed.
 launch() {
     rm -f "$scratch/calls" "$scratch/run-args" "$scratch/run-herdr-agent"
     status=0
@@ -95,13 +93,18 @@ run_has_arg() {
     grep -Fxq -- "$1" "$scratch/run-args"
 }
 
+# True when `docker run` received any argument containing this text.
+run_has_fragment() {
+    grep -Fq -- "$1" "$scratch/run-args"
+}
+
 # True when the last launch printed this text.
 output_mentions() {
     grep -Fq -- "$1" <<< "$output"
 }
 
-home_volume_arg() {
-    echo "type=volume,source=coding-agent-$(id -u)-$1,target=/home/agent"
+home_bind_arg() {
+    echo "type=bind,source=$HOME/.local/share/agent-home/$1,target=/home/agent"
 }
 
 section() {
@@ -135,6 +138,11 @@ check_true() {
     fi
 }
 
+# skip <description> <reason>   reported but neither passed nor failed
+skip() {
+    echo "  skip - $1 ($2)"
+}
+
 # check_false <description> <command...>  passes when the command fails
 check_false() {
     local description=$1
@@ -148,9 +156,20 @@ check_false() {
     fi
 }
 
-clear_hooks() {
-    rm -rf "$scratch/hooks"
-    mkdir "$scratch/hooks"
+# Start a test from an empty HOME, so mounts added by an earlier test do not leak.
+reset_home() {
+    [[ -n ${HOME:-} ]] || return 1
+    rm -rf "${HOME:?}"/* "${HOME:?}"/.[!.]* "${HOME:?}"/..?* 2>/dev/null
+    mkdir -p "$HOME"
+}
+
+make_host_dir() {
+    mkdir -p "$HOME/$1"
+}
+
+write_mounts_conf() {
+    mkdir -p "$HOME/.config/agent-launcher"
+    printf '%s\n' "$@" > "$HOME/.config/agent-launcher/mounts.conf"
 }
 
 # ---------------------------------------------------------------------------
@@ -176,16 +195,21 @@ test_each_launcher_runs_its_agent() {
             HERDR_ENV=$inside_herdr launch "$command" 'two words' ''
             check "exit status is docker's" "$STUB_EXIT" "$status"
             check "the CLI and its arguments reach docker run unchanged" "$agent|two words|" "$(run_tail)"
-            check_true "uses the persistent home volume for $agent" run_has_arg "$(home_volume_arg "$agent")"
+            check_true "home is the host bind mount for $agent" run_has_arg "$(home_bind_arg "$agent")"
             check "Herdr agent hint" "$expected_hint" "$(run_herdr_agent)"
             check "an existing image is not rebuilt" "image run" "$(docker_calls)"
         done
     done
 }
 
-# With no image yet, the first launch builds it, then starts the CLI.
+# The launcher refuses to build as root, so these three cases cannot run here.
+# They are skipped rather than failed when the suite runs as root.
 test_first_launch_builds_the_image() {
     section "ccc on a machine without the image"
+    if [[ $(id -u) == 0 ]]; then
+        skip "build path" "the launcher refuses to build as root"
+        return
+    fi
     STUB_IMAGE_STATUS=1 HERDR_ENV=1 launch ccc 'two words' ''
     check "exit status is docker's" "$STUB_EXIT" "$status"
     check "checks for the image, asks the daemon, builds, then runs" "image info build run" "$(docker_calls)"
@@ -193,6 +217,10 @@ test_first_launch_builds_the_image() {
 
 test_build_failure_is_reported() {
     section "ccc when the image build fails"
+    if [[ $(id -u) == 0 ]]; then
+        skip "build failure" "the launcher refuses to build as root"
+        return
+    fi
     STUB_IMAGE_STATUS=1 STUB_BUILD_STATUS=42 launch ccc
     check "exit status is the build's" 42 "$status"
     check "stops after the build" "image info build" "$(docker_calls)"
@@ -200,6 +228,10 @@ test_build_failure_is_reported() {
 
 test_daemon_failure_is_reported() {
     section "ccc when the Docker daemon is not reachable"
+    if [[ $(id -u) == 0 ]]; then
+        skip "daemon failure" "the launcher refuses to build as root"
+        return
+    fi
     STUB_IMAGE_STATUS=1 STUB_INFO_STATUS=43 launch ccc
     check "exit status is docker info's" 43 "$status"
     check "does not try to build" "image info" "$(docker_calls)"
@@ -213,48 +245,147 @@ test_direct_invocation_is_rejected() {
     check "docker is not called" "" "$(docker_calls)"
 }
 
-# A hook at $AGENT_LAUNCHER_HOOKS/<agent>.bash may add docker flags and pick another
-# home volume. It runs before the Herdr hint is set, and only for its own agent.
-test_hook_adds_mount_and_volume() {
-    section "a claude hook adds a mount and changes the home volume"
-    clear_hooks
-    cat > "$scratch/hooks/claude.bash" <<'HOOK'
-[[ -z ${HERDR_AGENT:-} ]] || exit 91
-flags+=(--mount "type=bind,source=/host/cfg,target=/cfg,readonly")
-home_volume="$home_volume-extra"
-HOOK
-    HERDR_ENV=1 launch ccc 'two words' ''
-    check "launch succeeds, so the hook saw no Herdr hint yet" "$STUB_EXIT" "$status"
-    check_true "the extra mount reaches docker run" run_has_arg "type=bind,source=/host/cfg,target=/cfg,readonly"
-    check_true "the home volume is the one the hook chose" run_has_arg "$(home_volume_arg claude-extra)"
-    check "the Herdr hint is set after the hook" claude "$(run_herdr_agent)"
-
-    section "the claude hook does not affect pic"
-    HERDR_ENV=1 launch pic 'two words' ''
-    check "exit status is docker's" "$STUB_EXIT" "$status"
-    check_false "no extra mount" run_has_arg "type=bind,source=/host/cfg,target=/cfg,readonly"
-    check_true "normal home volume" run_has_arg "$(home_volume_arg pi)"
-    clear_hooks
-}
-
-test_failing_hook_stops_the_launch() {
-    section "a hook that exits non-zero"
-    clear_hooks
-    echo 'exit 5' > "$scratch/hooks/claude.bash"
+# The container home is a bind mount on a real directory in $HOME, not a Docker
+# volume, so it survives `docker system prune` and can be copied like any dir.
+test_home_is_a_host_bind_mount() {
+    section "agent home is a bind mount under ~/.local/share"
+    reset_home
     launch ccc
-    check "exit status is the hook's" 5 "$status"
-    check "docker run is never reached" "image" "$(docker_calls)"
-    clear_hooks
+    check_true "home mounts the agent's own host directory" run_has_arg "$(home_bind_arg claude)"
+    check_false "no Docker named volume is used" run_has_fragment "type=volume"
+    check_true "the host directory is created on demand" test -d "$HOME/.local/share/agent-home/claude"
+
+    section "each agent gets its own home directory"
+    launch pic
+    check_true "pic uses agent-home/pi" run_has_arg "$(home_bind_arg pi)"
+    launch cpc
+    check_true "copilot uses agent-home/copilot" run_has_arg "$(home_bind_arg copilot)"
 }
 
-test_hook_must_be_a_regular_file() {
-    section "a hook that is a directory"
-    clear_hooks
-    mkdir "$scratch/hooks/claude.bash"
-    launch ccc 'two words' ''
-    check "the launch still goes ahead" "$STUB_EXIT" "$status"
-    check_true "tells the user the hook was ignored" output_mentions "regular file you own"
-    clear_hooks
+# The home mount must come before the sub-path binds, because Docker applies later
+# mounts over earlier ones. With the reverse order every bind below /home/agent
+# would be hidden behind the home mount.
+test_home_mount_comes_first() {
+    section "the home mount precedes mounts below /home/agent"
+    reset_home
+    make_host_dir ".ssh"
+    launch ccc
+    local home_line ssh_line
+    home_line=$(grep -n -F "$(home_bind_arg claude)" "$scratch/run-args" | cut -d: -f1)
+    ssh_line=$(grep -n -F "target=/home/agent/.ssh" "$scratch/run-args" | cut -d: -f1)
+    if [[ -n $home_line && -n $ssh_line && $home_line -lt $ssh_line ]]; then
+        check "home mount is listed first" "before" "before"
+    else
+        check "home mount is listed first" "before" "home=$home_line ssh=$ssh_line"
+    fi
+}
+
+# Default mounts are writable, so a skill edited on the host is live in the
+# container and what the agent writes lands back on the host.
+test_ssh_is_writable() {
+    section "$HOME/.ssh is mounted read-write"
+    reset_home
+    make_host_dir ".ssh"
+    launch ccc
+    check_true "$HOME/.ssh is bound at /home/agent/.ssh" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
+    check_false "$HOME/.ssh is not readonly" run_has_fragment "target=/home/agent/.ssh,readonly"
+}
+
+test_agent_config_dirs_are_writable() {
+    section "each agent sees its own config directory, read-write"
+    reset_home
+    make_host_dir ".claude"
+    make_host_dir ".pi"
+    make_host_dir ".config/gh"
+    make_host_dir ".agents"
+
+    launch ccc
+    check_true "claude gets ~/.claude" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+    check_true "claude gets the shared skills directory" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
+    check_false "claude does not get ~/.pi" run_has_fragment "source=$HOME/.pi"
+    check_false "claude does not get ~/.config/gh" run_has_fragment "source=$HOME/.config/gh"
+
+    launch pic
+    check_true "pi gets ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
+    check_false "pi does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
+
+    launch cpc
+    check_true "copilot gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+    check_false "copilot does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
+}
+
+test_missing_host_dirs_are_skipped() {
+    section "host directories that do not exist are skipped"
+    reset_home
+    launch ccc
+    check_false "no ~/.ssh mount" run_has_fragment "source=$HOME/.ssh"
+    check_false "no ~/.claude mount" run_has_fragment "source=$HOME/.claude"
+    check_false "no ~/.agents mount" run_has_fragment "source=$HOME/.agents"
+}
+
+test_workspace_is_always_mounted() {
+    section "the workspace is always mounted at /workspace"
+    reset_home
+    launch ccc
+    check_true "workspace bind mount present" run_has_arg "$(pwd -P):/workspace"
+}
+
+# --- mounts.conf ---
+
+test_mounts_conf_defaults_to_writable() {
+    section "mounts.conf entries are writable by default"
+    reset_home
+    make_host_dir ".kube"
+    write_mounts_conf "# cloud config" "$HOME/.kube"
+    launch ccc
+    check_true "the entry is mounted at the same path" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+    check_false "it is not readonly" run_has_fragment "target=$HOME/.kube,readonly"
+}
+
+test_mounts_conf_readonly() {
+    section "mounts.conf :ro makes an entry readonly"
+    reset_home
+    make_host_dir ".cache"
+    write_mounts_conf "$HOME/.cache:ro"
+    launch ccc
+    check_true "the entry is readonly" run_has_arg "type=bind,source=$HOME/.cache,target=$HOME/.cache,readonly"
+}
+
+test_mounts_conf_custom_target() {
+    section "mounts.conf supports a custom target and :ro with it"
+    reset_home
+    make_host_dir ".azure"
+    write_mounts_conf "$HOME/.azure:/home/agent/.azure:ro"
+    launch ccc
+    check_true "custom target plus readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+}
+
+test_mounts_conf_ignores_comments_and_blanks() {
+    section "mounts.conf ignores comments and blank lines"
+    reset_home
+    make_host_dir ".kube"
+    write_mounts_conf "" "# only a comment" "" "$HOME/.kube"
+    launch ccc
+    check_true "the real entry is mounted" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+    check_false "no comment was passed to docker" run_has_fragment "only a comment"
+}
+
+test_mounts_conf_skips_missing_paths() {
+    section "mounts.conf skips paths that do not exist"
+    reset_home
+    write_mounts_conf "$scratch/not-there"
+    launch ccc
+    check_false "the missing path is not mounted" run_has_fragment "source=$scratch/not-there"
+}
+
+test_mounts_conf_expands_tilde() {
+    section "mounts.conf expands a leading tilde"
+    reset_home
+    make_host_dir ".aws"
+    # shellcheck disable=SC2088  # the tilde is the input being tested
+    write_mounts_conf "~/.aws"
+    launch ccc
+    check_true "$HOME/.aws is expanded and mounted" run_has_arg "type=bind,source=$HOME/.aws,target=$HOME/.aws"
 }
 
 # ---------------------------------------------------------------------------
@@ -266,9 +397,18 @@ main() {
     test_build_failure_is_reported
     test_daemon_failure_is_reported
     test_direct_invocation_is_rejected
-    test_hook_adds_mount_and_volume
-    test_failing_hook_stops_the_launch
-    test_hook_must_be_a_regular_file
+    test_home_is_a_host_bind_mount
+    test_home_mount_comes_first
+    test_ssh_is_writable
+    test_agent_config_dirs_are_writable
+    test_missing_host_dirs_are_skipped
+    test_workspace_is_always_mounted
+    test_mounts_conf_defaults_to_writable
+    test_mounts_conf_readonly
+    test_mounts_conf_custom_target
+    test_mounts_conf_ignores_comments_and_blanks
+    test_mounts_conf_skips_missing_paths
+    test_mounts_conf_expands_tilde
 
     echo
     echo "$passed passed, $failed failed"

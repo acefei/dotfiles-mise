@@ -6,7 +6,8 @@ case ${0##*/} in
     ccc) agent=claude ;;
     *) echo 'Invoke this launcher as pic, cpc, or ccc.' >&2; exit 2 ;;
 esac
-dir=$(dirname "$(realpath "$0")")
+script=$(command -v "$0" 2>/dev/null || echo "$0")
+dir=$(dirname "$(realpath "$script")")
 if ! command -v docker >/dev/null 2>&1; then
     echo 'docker not found. On Linux run: mise run setup-system' >&2
     exit 1
@@ -31,19 +32,68 @@ if [[ $workspace == *:* ]]; then
     exit 1
 fi
 ensure_image
-flags=(--rm --init -i -v "$workspace:/workspace" -w /workspace)
+
+# The agent's container home is a real directory under $HOME: visible, easy to
+# back up, and unaffected by `docker system prune`.
+home_host="$HOME/.local/share/agent-home/$agent"
+mkdir -p "$home_host"
+
+# Order matters: Docker applies later mounts over earlier ones, so the home mount
+# comes first and the sub-path binds below it stay visible.
+flags=(--rm --init -i -w /workspace \
+    -v "$workspace:/workspace" \
+    --mount "type=bind,source=$home_host,target=/home/agent")
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
-home_volume="coding-agent-$uid-$agent"
-# Optional extension, so company or machine-specific mounts live outside this repo.
-# It may append to `flags` and change `home_volume`; docker is still run below. It is
-# sourced before the Herdr hint, so helpers it starts do not look like the agent.
-hook="${AGENT_LAUNCHER_HOOKS:-$HOME/.config/agent-launcher}/$agent.bash"
-if [[ -e $hook ]]; then
-    if [[ -f $hook && -O $hook ]]; then
-        source "$hook"
-    else
-        echo "Ignoring $hook: it must be a regular file you own." >&2
+
+# Add a bind mount for an existing host path. Writable unless the last argument is "ro".
+add_host_mount() {
+    local src=$1 tgt=${2:-$1} perms=${3:-rw}
+    if [[ -e $src ]]; then
+        local mount="type=bind,source=$src,target=$tgt"
+        if [[ $perms == ro ]]; then mount+=",readonly"; fi
+        flags+=(--mount "$mount")
     fi
+}
+
+# Config from the host, writable both ways: a skill edited on the host is live in
+# the container at the next command, and what the agent writes lands back on the host.
+add_host_mount "$HOME/.ssh" "/home/agent/.ssh"
+
+case $agent in
+    claude)   add_host_mount "$HOME/.claude"     "/home/agent/.claude" ;;
+    pi)       add_host_mount "$HOME/.pi"         "/home/agent/.pi" ;;
+    copilot)  add_host_mount "$HOME/.config/gh"  "/home/agent/.config/gh" ;;
+esac
+
+# Skills shared by Claude and Pi.
+add_host_mount "$HOME/.agents" "/home/agent/.agents"
+
+# Extra mounts from ~/.config/agent-launcher/mounts.conf, one path per line.
+# Writable by default; append :ro for readonly. Blank lines and # comments skipped.
+#
+#     $HOME/.kube                     -> writable, same path
+#     $HOME/.azure:/home/agent/.azure -> writable, custom target
+#     $HOME/.cache/pip:ro             -> readonly, same path
+mc="$HOME/.config/agent-launcher/mounts.conf"
+if [[ -f $mc && -O $mc ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        line=${line%"${line##*[![:space:]]}"}
+        [[ -z $line || $line == \#* ]] && continue
+        case $line in ~*) line="$HOME${line#\~}" ;; esac
+        src=${line%%:*}
+        rest=${line#*:}
+        if [[ $rest == "$line" ]]; then
+            add_host_mount "$src" "$src" "rw"
+        elif [[ $rest == ro || $rest == rw ]]; then
+            add_host_mount "$src" "$src" "$rest"
+        elif [[ $rest == *:* ]]; then
+            add_host_mount "$src" "${rest%:*}" "${rest##*:}"
+        else
+            add_host_mount "$src" "$rest" "rw"
+        fi
+    done < "$mc"
 fi
+
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
-exec docker run --pull=never "${flags[@]}" --mount "type=volume,source=$home_volume,target=/home/agent" "$image" "$agent" "$@"
+exec docker run --pull=never "${flags[@]}" "$image" "$agent" "$@"

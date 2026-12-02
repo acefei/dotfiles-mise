@@ -19,29 +19,78 @@ The image uses a digest-pinned Node LTS base. Pi is installed with
 `--ignore-scripts` as recommended by its [upstream installation instructions](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent);
 this skips npm lifecycle scripts for Pi and its dependencies, not for the other CLIs.
 
-The current directory is writable at `/workspace`. Each CLI gets its own
-persistent Docker home volume, `coding-agent-<uid>-<cli>`. Sign in with the
-CLI's own provider flow; the launcher does not import host logins or settings.
-Deleting a volume clears that CLI's saved login and session data.
+The current directory is writable at `/workspace`.
 
 The three names are symlinks to one script. Inside Herdr, it marks the host
 Docker client with the selected agent kind; no Herdr socket is mounted.
 
-## Extending a launcher
+## Mounts
 
-To add mounts or other `docker run` flags for one agent without forking the launcher,
-put a bash file at `~/.config/agent-launcher/<agent>.bash` (`claude`, `copilot` or
-`pi`; set `AGENT_LAUNCHER_HOOKS` to use another directory). The launcher sources it
-just before `docker run`, if it is a regular file you own. A hook may:
+Everything is writable by design. The container works on the same files as your
+host, so an edit on either side is visible to the other immediately.
 
-- append to the `flags` array, for example `flags+=(--mount "type=bind,source=$HOME/.config/x,target=/x,readonly")`;
-- change `home_volume` to give the agent a separate home volume;
-- run host-side commands. `HERDR_AGENT` is not set yet, so they are not mistaken for the agent.
+### Agent home
 
-A hook that exits non-zero stops the launch. It runs as you with no sandbox, so only
-install hooks you trust. Do not exec `docker` from a hook: the launcher does that.
+Each agent's container home is a real directory under `$HOME`, created on first
+launch:
 
-The launcher workflow runs `bash agents/container/test-launchers.sh` on pull
-requests that change the bundle. You can also run it locally. After building,
-`pic --version`, `cpc --version`, and
-`ccc --version` exercise the installed binaries without sending a prompt.
+```
+~/.local/share/agent-home/claude/    <- ccc's /home/agent
+~/.local/share/agent-home/pi/        <- pic's /home/agent
+~/.local/share/agent-home/copilot/   <- cpc's /home/agent
+```
+
+It is a normal directory, so you can list, copy or delete it, and it survives
+`docker system prune`. Deleting it clears that CLI's saved login and session data.
+
+### Host config, mounted read-write
+
+| Host path | Mounted at | Used by |
+|-----------|------------|---------|
+| `~/.ssh` | `/home/agent/.ssh` | all agents |
+| `~/.agents` | `/home/agent/.agents` | all agents (shared skills) |
+| `~/.claude` | `/home/agent/.claude` | `ccc` |
+| `~/.pi` | `/home/agent/.pi` | `pic` |
+| `~/.config/gh` | `/home/agent/.config/gh` | `cpc` |
+
+Because these are writable binds, a skill edited on the host is live in the
+container at the next command, and what the agent writes (tokens, session state,
+skill data) lands back on the host. There is one state, not a container copy.
+
+A mount is added only when the host path exists; missing ones are skipped
+silently.
+
+### Mounting more paths
+
+Add one path per line to `~/.config/agent-launcher/mounts.conf`. Entries are
+writable unless you append `:ro`.
+
+```
+# Cloud and container credentials
+$HOME/.kube
+$HOME/.azure
+$HOME/.aws:/home/agent/.aws
+$HOME/.docker/config.json
+
+# Read-only caches
+$HOME/.cache/pip:ro
+```
+
+| Syntax | Result |
+|--------|--------|
+| `path` | writable, mounted at the same path |
+| `path:target` | writable, mounted at `target` |
+| `path:ro` | read-only, same path |
+| `path:target:ro` | read-only, mounted at `target` |
+
+Blank lines and lines starting with `#` are ignored, and a leading `~` is
+expanded. The file must be a regular file you own; paths that do not exist are
+skipped.
+
+## Tests
+
+`bash agents/container/test-launchers.sh` replaces Docker with a stub, so it runs
+offline and builds nothing. The launcher workflow runs it on pull requests that
+change the bundle. After building the image locally, `pic --version`,
+`cpc --version` and `ccc --version` exercise the installed binaries without
+sending a prompt.
