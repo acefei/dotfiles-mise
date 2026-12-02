@@ -5,6 +5,13 @@ project directory as your regular user. The first launch builds the shared Docke
 image; subsequent launches reuse it until the recipe changes. Arguments go
 directly to the selected CLI. The launcher handles setup itself.
 
+## Install
+
+`mise run setup-dotfiles` links every script in `utility/` into `~/.local/bin`,
+including `pic`, `cpc` and `ccc`. Each is a symlink to `agent-launcher`, which
+resolves its own location, so nothing else needs installing or adding to `PATH`.
+Run `type -a ccc` to check that no older `ccc` comes first.
+
 The image uses a digest-pinned Node LTS base. Pi is installed with
 `--ignore-scripts` as recommended by its [upstream installation instructions](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent);
 this skips npm lifecycle scripts for Pi and its dependencies, not for the other CLIs.
