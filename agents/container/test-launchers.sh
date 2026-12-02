@@ -82,8 +82,8 @@ output_mentions() {
     grep -Fq -- "$1" <<< "$output"
 }
 
-home_volume_arg() {
-    echo "type=volume,source=coding-agent-$(id -u)-$1,target=/home/agent"
+home_bind_arg() {
+    echo "type=bind,source=$HOME/.local/share/agent-home/$1,target=/home/agent"
 }
 
 section() { echo; echo "$1"; }
@@ -100,7 +100,6 @@ check() {
 check_true() { local desc=$1; shift; if "$@"; then passed=$((passed + 1)); echo "  ok - $desc"; else failed=$((failed + 1)); echo "  not ok - $desc"; fi; }
 check_false() { local desc=$1; shift; if "$@"; then failed=$((failed + 1)); echo "  not ok - $desc"; else passed=$((passed + 1)); echo "  ok - $desc"; fi; }
 
-# Create a host dir so the launcher will mount it.
 make_host_dir() { mkdir -p "$HOME/$1"; }
 
 # ---------------------------------------------------------------------------
@@ -118,7 +117,7 @@ test_each_launcher_runs_its_agent() {
             HERDR_ENV=$inside_herdr launch "$command" 'two words' ''
             check "exit status is docker's" "$STUB_EXIT" "$status"
             check "CLI + args reach docker run" "$agent|two words|" "$(run_tail)"
-            check_true "uses persistent home volume" run_has_arg "$(home_volume_arg "$agent")"
+            check_true "uses host home bind mount" run_has_arg "$(home_bind_arg "$agent")"
             check "Herdr hint" "$expected_hint" "$(run_herdr_agent)"
             check "existing image not rebuilt" "image run" "$(docker_calls)"
         done
@@ -150,19 +149,38 @@ test_direct_invocation_rejected() {
     check_true "tells correct names" output_mentions "Invoke this launcher as pic, cpc, or ccc."
 }
 
-# --- Default mounts ---
+# --- Home bind mount ---
+
+test_home_mount_is_bind_on_host() {
+    section "agent home is a bind mount under ~/.local/share"
+    launch ccc
+    check_true "home bind mount target /home/agent" run_has_arg "type=bind,source=$HOME/.local/share/agent-home/claude,target=/home/agent"
+    check_false "no docker named volume for home" run_has_arg "type=volume,source="
+}
+
+test_home_dir_created() {
+    section "host home dir is auto-created"
+    local before after
+    before=$([[ -d $HOME/.local/share/agent-home/claude ]] && echo yes || echo no)
+    launch ccc
+    after=$([[ -d $HOME/.local/share/agent-home/claude ]] && echo yes || echo no)
+    check "~/.local/share/agent-home/claude exists after launch" "yes" "$after"
+}
+
+# --- Default mounts (all writable) ---
 
 test_ssh_mounted_for_all_agents() {
     section "SSH mounted for every agent"
     make_host_dir ".ssh"
     for agent_cmd in pic cpc ccc; do
         launch "$agent_cmd"
-        check_true "$agent_cmd has ~/.ssh -> /home/agent/.ssh (readonly)" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh,readonly"
+        check_true "$agent_cmd has ~/.ssh -> /home/agent/.ssh (writable)" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
+        check_false "$agent_cmd SSH mount is NOT readonly" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh,readonly"
     done
 }
 
 test_agent_specific_config_mounted() {
-    section "agent-specific config dirs mounted (readonly)"
+    section "agent-specific config dirs mounted (writable)"
     make_host_dir ".ssh"
     make_host_dir ".agents"
     make_host_dir ".claude"
@@ -170,56 +188,65 @@ test_agent_specific_config_mounted() {
     make_host_dir ".config/gh"
 
     launch ccc
-    check_true "claude gets ~/.claude (readonly)" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude,readonly"
-    check_true "claude gets shared skills ~/.agents (readonly)" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents,readonly"
+    check_true "claude gets ~/.claude (writable)" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+    check_true "claude gets shared skills ~/.agents (writable)" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
     check_false "claude does NOT get ~/.pi" run_has_arg "type=bind,source=$HOME/.pi"
 
     launch pic
-    check_true "pi gets ~/.pi (readonly)" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi,readonly"
+    check_true "pi gets ~/.pi (writable)" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
     check_false "pi does NOT get ~/.claude" run_has_arg "type=bind,source=$HOME/.claude"
 
     launch cpc
-    check_true "copilot gets ~/.config/gh (readonly)" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh,readonly"
+    check_true "copilot gets ~/.config/gh (writable)" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
 }
 
 test_missing_host_dir_skipped() {
     section "missing host dirs silently skipped"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     launch ccc
-    check_false "no ~/.ssh mount" run_has_arg "type=bind,source=$HOME/.ssh"
-    check_false "no ~/.claude mount" run_has_arg "type=bind,source=$HOME/.claude"
+    check_false "no ~/.ssh mount" run_has_arg "source=$HOME/.ssh"
+    check_false "no ~/.claude mount" run_has_arg "source=$HOME/.claude"
 }
 
 # --- mounts.conf ---
 
 write_mounts_conf() { mkdir -p "$HOME/.config/agent-launcher"; printf '%s\n' "$@" > "$HOME/.config/agent-launcher/mounts.conf"; }
 
-test_mounts_conf_simple_path() {
-    section "mounts.conf — simple path (default readonly)"
+test_mounts_conf_default_writable() {
+    section "mounts.conf entries default to writable"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     make_host_dir ".ssh"; make_host_dir ".kube"
-    write_mounts_conf "# my cloud config" "$HOME/.kube"
+    write_mounts_conf "$HOME/.kube"
     launch ccc
-    check_true "~/.kube mounted readonly by default" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube,readonly"
+    check_true "~/.kube mounted (no readonly flag)" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+    check_false "~/.kube is NOT readonly" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube,readonly"
 }
 
-test_mounts_conf_custom_target_and_ro() {
-    section "mounts.conf — custom target, explicit readonly"
+test_mounts_conf_ro_explicit() {
+    section "mounts.conf — :ro for readonly"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     make_host_dir ".ssh"; make_host_dir ".azure"
-    write_mounts_conf "$HOME/.azure:/home/agent/.azure:ro"
+    write_mounts_conf "$HOME/.azure:ro"
     launch ccc
-    check_true "custom target + readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+    check_true ":ro mount has readonly flag" run_has_arg "type=bind,source=$HOME/.azure,target=$HOME/.azure,readonly"
 }
 
-test_mounts_conf_writable() {
-    section "mounts.conf — :rw for writable mounts"
+test_mounts_conf_custom_target() {
+    section "mounts.conf — custom target"
     rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     make_host_dir ".ssh"; make_host_dir ".azure"
-    write_mounts_conf "$HOME/.azure:/home/agent/.azure:rw"
+    write_mounts_conf "$HOME/.azure:/home/agent/.azure"
     launch ccc
-    check_true ":rw mount has no readonly flag" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure"
-    check_false ":rw mount does NOT have readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+    check_true "custom target applied" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure"
+}
+
+test_mounts_conf_comments_and_blanks() {
+    section "mounts.conf — comments and blank lines ignored"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
+    make_host_dir ".ssh"; make_host_dir ".cache"
+    write_mounts_conf "# comment" "" "$HOME/.cache"
+    launch ccc
+    check_true "~/.cache mounted" run_has_arg "type=bind,source=$HOME/.cache,target=$HOME/.cache"
 }
 
 test_mounts_conf_nonexistent_skipped() {
@@ -228,7 +255,7 @@ test_mounts_conf_nonexistent_skipped() {
     make_host_dir ".ssh"
     write_mounts_conf "/tmp/surely-does-not-exist-xyz"
     launch ccc
-    check_false "nonexistent path not mounted" run_has_arg "type=bind,source=/tmp/surely-does-not-exist-xyz"
+    check_false "nonexistent path not mounted" run_has_arg "source=/tmp/surely-does-not-exist-xyz"
 }
 
 # ---------------------------------------------------------------------------
@@ -240,12 +267,15 @@ main() {
     test_build_failure_stops_launch
     test_daemon_failure_stops_launch
     test_direct_invocation_rejected
+    test_home_mount_is_bind_on_host
+    test_home_dir_created
     test_ssh_mounted_for_all_agents
     test_agent_specific_config_mounted
     test_missing_host_dir_skipped
-    test_mounts_conf_simple_path
-    test_mounts_conf_custom_target_and_ro
-    test_mounts_conf_writable
+    test_mounts_conf_default_writable
+    test_mounts_conf_ro_explicit
+    test_mounts_conf_custom_target
+    test_mounts_conf_comments_and_blanks
     test_mounts_conf_nonexistent_skipped
 
     echo

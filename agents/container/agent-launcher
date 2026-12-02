@@ -33,47 +33,50 @@ if [[ $workspace == *:* ]]; then
 fi
 ensure_image
 
-home_volume="coding-agent-$uid-$agent"
+# Agent home lives under ~/.local/share/agent-home/<agent>/ on the host, so:
+#   - visible and manageable like any other dir in $HOME
+#   - survives docker prune (it's a real dir, not a volume)
+#   - easy to back up / copy between machines
+home_host="$HOME/.local/share/agent-home/$agent"
+mkdir -p "$home_host"
 
-# IMPORTANT ORDER: home volume MUST come first. Docker mounts applied later
-# override earlier ones at overlapping paths. If /home/agent were last, every
-# bind mount below it (e.g. ~/.ssh -> /home/agent/.ssh) would be hidden.
+# IMPORTANT ORDER: agent home bind mount first. Later mounts override sub-paths.
 flags=(--rm --init -i -w /workspace \
     -v "$workspace:/workspace" \
-    --mount "type=volume,source=$home_volume,target=/home/agent")
+    --mount "type=bind,source=$home_host,target=/home/agent")
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
 
-# Append a bind mount for an existing host path. Optional readonly.
+# Append a bind mount for an existing host path. Default writable (rw).
 add_host_mount() {
-    local src=$1 tgt=${2:-$1} ro=${3:-ro}
+    local src=$1 tgt=${2:-$1} perms=${3:-rw}
     if [[ -e $src ]]; then
         local mount="type=bind,source=$src,target=$tgt"
-        if [[ $ro == ro ]]; then mount+=",readonly"; fi
+        if [[ $perms == ro ]]; then mount+=",readonly"; fi
         flags+=(--mount "$mount")
     fi
 }
 
-# Default mounts — host config that the agent should be able to read but not write.
-add_host_mount "$HOME/.ssh" "/home/agent/.ssh" "ro"
+# Default mounts — agent config dirs from your host's ~/.
+# All writable: updates on either side sync to the other immediately.
+add_host_mount "$HOME/.ssh" "/home/agent/.ssh"
 
-# Agent-specific config dirs, also readonly. The agent's own session/token files
-# go in its persistent home volume, not back onto the host.
 case $agent in
-    claude)   add_host_mount "$HOME/.claude"   "/home/agent/.claude" "ro" ;;
-    pi)       add_host_mount "$HOME/.pi"       "/home/agent/.pi" "ro" ;;
-    copilot)  add_host_mount "$HOME/.config/gh" "/home/agent/.config/gh" "ro" ;;
+    claude)   add_host_mount "$HOME/.claude"   "/home/agent/.claude" ;;
+    pi)       add_host_mount "$HOME/.pi"       "/home/agent/.pi" ;;
+    copilot)  add_host_mount "$HOME/.config/gh" "/home/agent/.config/gh" ;;
 esac
 
-# Shared skills directory used by both Claude and Pi. Readonly by default —
-# skills that persist data (e.g. memory/SQLite) write to /home/agent, not back here.
-add_host_mount "$HOME/.agents" "/home/agent/.agents" "ro"
+# Shared skills directory. Writable so the agent can update skills you edit on
+# the host, and skill data written by the agent is visible to you immediately.
+add_host_mount "$HOME/.agents" "/home/agent/.agents"
 
 # Additional mounts from ~/.config/agent-launcher/mounts.conf.
 # One path per line, # for comments, blank lines ignored.
-# Formats (all default readonly):
-#     /host/path
-#     /host/path:/container/path
-#     /host/path:/container/path:rw   ← explicitly writable
+# Default writable. Append :ro for readonly.
+#
+#     $HOME/.kube              # rw, mount at same path
+#     $HOME/.azure:/home/agent/.azure   # custom target, rw
+#     $HOME/.cache/pip:ro      # readonly mount
 mc="$HOME/.config/agent-launcher/mounts.conf"
 if [[ -f $mc && -O $mc ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
@@ -81,11 +84,23 @@ if [[ -f $mc && -O $mc ]]; then
         line=${line%${line##*[![:space:]]}}
         [[ -z $line || $line == \#* ]] && continue
         case $line in ~*) line="$HOME${line#\~}" ;; esac
-        IFS=':' read -r src tgt perms <<< "$line"
-        if [[ -e $src ]]; then
-            mount="type=bind,source=$src,target=${tgt:-$src}"
-            if [[ $perms != rw ]]; then mount+=",readonly"; fi
-            flags+=(--mount "$mount")
+        # Parse: src  or  src:target  or  src:target:ro  or  src:ro
+        local_src=${line%%:*}
+        local_rest=${line#*:}
+        if [[ $local_rest == "$local_src" ]]; then
+            # No colon → src only, defaults
+            add_host_mount "$local_src" "$local_src" "rw"
+        elif [[ $local_rest == ro ]] || [[ $local_rest == rw ]]; then
+            # src:ro or src:rw — no custom target
+            add_host_mount "$local_src" "$local_src" "$local_rest"
+        elif [[ $local_rest == *:* ]]; then
+            # src:target:perms
+            local_tgt=${local_rest%:*}
+            local_perms=${local_rest##*:}
+            add_host_mount "$local_src" "$local_tgt" "$local_perms"
+        else
+            # src:target — no perms
+            add_host_mount "$local_src" "$local_rest" "rw"
         fi
     done < "$mc"
 fi
