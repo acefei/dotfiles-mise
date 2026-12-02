@@ -27,52 +27,43 @@ Deleting a volume clears that CLI's saved login and session data.
 The three names are symlinks to one script. Inside Herdr, it marks the host
 Docker client with the selected agent kind; no Herdr socket is mounted.
 
-## Default mounts and mounts.conf
+## Default mounts
 
-Every launcher automatically bind-mounts these host paths into the container
+Every launcher bind-mounts these host paths into the container
 **when they exist**, skipping silently if absent:
 
-| Host path | Mounted at | Purpose |
-|-----------|------------|---------|
-| `~/.ssh` | `~/.ssh` | SSH keys for git over SSH |
-| `~/.config/agent-launcher` | same path | The mounts.conf and per-agent hooks |
+| Host path | Mounted at | Present for |
+|-----------|------------|-------------|
+| `~/.ssh` | `/home/agent/.ssh` | All agents |
+| `~/.agents` | `/home/agent/.agents` | All agents (shared skills dir) |
+| `~/.claude` | `/home/agent/.claude` | `ccc` only |
+| `~/.pi` | `/home/agent/.pi` | `pic` only |
+| `~/.config/gh` | `/home/agent/.config/gh` | `cpc` only |
 
-The workspace (`$PWD`) is always mounted at `/workspace` and each agent has its
-own persistent Docker home volume at `/home/agent`.
+The workspace (`$PWD`) is always mounted at `/workspace`.
 
-To mount additional directories — cloud CLI configs, kubeconfig, Docker
-credentials, caches — add one path per line to
-`~/.config/agent-launcher/mounts.conf` (or `$AGENT_LAUNCHER_HOOKS/mounts.conf`):
+## Adding more mounts
+
+Cloud CLI configs (kubeconfig, Azure, AWS, Docker credentials, caches) — add
+one path per line to `~/.config/agent-launcher/mounts.conf`:
 
 ```
-# mount at the same path inside the container
-~/.kube
-~/.azure
+# Same path inside the container
+$HOME/.kube
+$HOME/.azure
 
-# custom target, optionally readonly
-~/.aws:/home/agent/.aws
-~/.cache/pip:/host-cache/pip:ro
+# Custom target, optionally readonly
+$HOME/.aws:/home/agent/.aws
+$HOME/.cache/pip:/host-cache/pip:ro
 ```
 
 Blank lines and lines starting with `#` are ignored. The file must be a regular
 file you own. Paths that do not exist on the host are skipped.
 
-## Extending a launcher
+## Tests
 
-For per-agent overrides or flags that mounts.conf cannot express, put a bash
-file at `~/.config/agent-launcher/<agent>.bash` (`claude`, `copilot` or
-`pi`; set `AGENT_LAUNCHER_HOOKS` to use another directory). The launcher sources it
-just before `docker run`, after the default mounts and mounts.conf have been added.
-A hook may:
+`bash agents/container/test-launchers.sh` replaces Docker with a stub and runs
+offline. The GitHub Actions workflow runs it on every PR that changes the bundle.
 
-- append to the `flags` array, for example `flags+=(--mount "type=bind,source=$HOME/.config/x,target=/x,readonly")`;
-- change `home_volume` to give the agent a separate home volume;
-- run host-side commands. `HERDR_AGENT` is not set yet, so they are not mistaken for the agent.
-
-A hook that exits non-zero stops the launch. It runs as you with no sandbox, so only
-install hooks you trust. Do not exec `docker` from a hook: the launcher does that.
-
-The launcher workflow runs `bash agents/container/test-launchers.sh` on pull
-requests that change the bundle. You can also run it locally. After building,
-`pic --version`, `cpc --version`, and
+After building the image locally, `pic --version`, `cpc --version`, and
 `ccc --version` exercise the installed binaries without sending a prompt.

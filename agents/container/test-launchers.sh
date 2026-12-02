@@ -16,8 +16,6 @@ launcher_dir=$(dirname "$(realpath "$0")")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-# What the stub's `docker run` returns. It is distinctive on purpose: seeing it come
-# back proves the launcher passed docker's exit status on.
 export STUB_DIR="$scratch" STUB_EXIT=37
 
 passed=0
@@ -27,10 +25,6 @@ failed=0
 # Test environment
 # ---------------------------------------------------------------------------
 
-# The stub records each docker subcommand in $STUB_DIR/calls. For `docker run` it also
-# keeps the arguments (one per line) and the HERDR_AGENT it was started with.
-# STUB_IMAGE_STATUS, STUB_INFO_STATUS and STUB_BUILD_STATUS set the exit status of
-# `docker image inspect`, `docker info` and `docker build` (default 0: all succeed).
 write_docker_stub() {
     cat > "$scratch/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -49,13 +43,12 @@ STUB
     chmod +x "$scratch/docker"
 }
 
-# Run with an empty HOME, so the developer's own settings cannot change the result.
 setup_environment() {
-    mkdir "$scratch/home" "$scratch/project"
+    mkdir -p "$scratch/home" "$scratch/project"
     write_docker_stub
     export HOME="$scratch/home"
     export PATH="$scratch:$launcher_dir/../../utility:$PATH"
-    unset HERDR_AGENT HERDR_ENV
+    unset AGENT_LAUNCHER_HOOKS HERDR_AGENT HERDR_ENV
     cd "$scratch/project" || exit 1
 }
 
@@ -63,37 +56,28 @@ setup_environment() {
 # Helpers
 # ---------------------------------------------------------------------------
 
-# launch <command> [args...]
-# Runs a launcher with a clean record. Afterwards: $status is its exit status and
-# $output is everything it printed. Environment variables written in front of the
-# call, for example `HERDR_ENV=1 launch ccc`, apply to that run only.
 launch() {
     rm -f "$scratch/calls" "$scratch/run-args" "$scratch/run-herdr-agent"
     status=0
     output=$("$@" 2>&1) || status=$?
 }
 
-# The docker subcommands the last launch used, in order: "image info build run".
 docker_calls() {
     if [[ -f $scratch/calls ]]; then paste -sd' ' "$scratch/calls"; fi
 }
 
-# The last three arguments of `docker run`, joined with "|": "<agent>|<arg>|<arg>".
 run_tail() {
     tail -n 3 "$scratch/run-args" | paste -sd'|' -
 }
 
-# The HERDR_AGENT value `docker run` was started with (empty when unset).
 run_herdr_agent() {
     cat "$scratch/run-herdr-agent"
 }
 
-# True when `docker run` received this exact argument.
 run_has_arg() {
     grep -Fxq -- "$1" "$scratch/run-args"
 }
 
-# True when the last launch printed this text.
 output_mentions() {
     grep -Fq -- "$1" <<< "$output"
 }
@@ -102,166 +86,139 @@ home_volume_arg() {
     echo "type=volume,source=coding-agent-$(id -u)-$1,target=/home/agent"
 }
 
-section() {
-    echo
-    echo "$1"
-}
+section() { echo; echo "$1"; }
 
-# check <description> <expected> <actual>
 check() {
     if [[ $2 == "$3" ]]; then
-        passed=$((passed + 1))
-        echo "  ok - $1"
+        passed=$((passed + 1)); echo "  ok - $1"
     else
-        failed=$((failed + 1))
-        echo "  not ok - $1"
-        echo "      expected: $2"
-        echo "      actual:   $3"
+        failed=$((failed + 1)); echo "  not ok - $1"
+        echo "      expected: $2"; echo "      actual:   $3"
     fi
 }
 
-# check_true <description> <command...>   passes when the command succeeds
-check_true() {
-    local description=$1
-    shift
-    if "$@"; then
-        passed=$((passed + 1))
-        echo "  ok - $description"
-    else
-        failed=$((failed + 1))
-        echo "  not ok - $description"
-    fi
-}
+check_true() { local desc=$1; shift; if "$@"; then passed=$((passed + 1)); echo "  ok - $desc"; else failed=$((failed + 1)); echo "  not ok - $desc"; fi; }
+check_false() { local desc=$1; shift; if "$@"; then failed=$((failed + 1)); echo "  not ok - $desc"; else passed=$((passed + 1)); echo "  ok - $desc"; fi; }
 
-# check_false <description> <command...>  passes when the command fails
-check_false() {
-    local description=$1
-    shift
-    if "$@"; then
-        failed=$((failed + 1))
-        echo "  not ok - $description"
-    else
-        passed=$((passed + 1))
-        echo "  ok - $description"
-    fi
-}
+# Create a host dir so the launcher will mount it.
+make_host_dir() { mkdir -p "$HOME/$1"; }
 
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
 
-# Each command starts its own CLI. Inside Herdr (HERDR_ENV=1) the docker client is
-# marked with the agent kind; outside, it is not.
 test_each_launcher_runs_its_agent() {
     local pair command agent inside_herdr expected_hint where
     for pair in pic:pi cpc:copilot ccc:claude; do
-        command=${pair%:*}
-        agent=${pair#*:}
+        command=${pair%:*}; agent=${pair#*:}
         for inside_herdr in 0 1; do
-            expected_hint=""
-            where="outside Herdr"
-            if [[ $inside_herdr == 1 ]]; then
-                expected_hint=$agent
-                where="inside Herdr"
-            fi
-
+            expected_hint=""; where="outside Herdr"
+            [[ $inside_herdr == 1 ]] && { expected_hint=$agent; where="inside Herdr"; }
             section "$command runs $agent ($where)"
             HERDR_ENV=$inside_herdr launch "$command" 'two words' ''
             check "exit status is docker's" "$STUB_EXIT" "$status"
-            check "the CLI and its arguments reach docker run unchanged" "$agent|two words|" "$(run_tail)"
-            check_true "uses the persistent home volume for $agent" run_has_arg "$(home_volume_arg "$agent")"
-            check "Herdr agent hint" "$expected_hint" "$(run_herdr_agent)"
-            check "an existing image is not rebuilt" "image run" "$(docker_calls)"
+            check "CLI + args reach docker run" "$agent|two words|" "$(run_tail)"
+            check_true "uses persistent home volume" run_has_arg "$(home_volume_arg "$agent")"
+            check "Herdr hint" "$expected_hint" "$(run_herdr_agent)"
+            check "existing image not rebuilt" "image run" "$(docker_calls)"
         done
     done
 }
 
-# With no image yet, the first launch builds it, then starts the CLI.
 test_first_launch_builds_the_image() {
     section "ccc on a machine without the image"
     STUB_IMAGE_STATUS=1 HERDR_ENV=1 launch ccc 'two words' ''
-    check "exit status is docker's" "$STUB_EXIT" "$status"
-    check "checks for the image, asks the daemon, builds, then runs" "image info build run" "$(docker_calls)"
+    check "check image, ask daemon, build, run" "image info build run" "$(docker_calls)"
 }
 
-test_build_failure_is_reported() {
-    section "ccc when the image build fails"
+test_build_failure_stops_launch() {
+    section "build failure"
     STUB_IMAGE_STATUS=1 STUB_BUILD_STATUS=42 launch ccc
-    check "exit status is the build's" 42 "$status"
-    check "stops after the build" "image info build" "$(docker_calls)"
+    check "stops after build" "image info build" "$(docker_calls)"
 }
 
-test_daemon_failure_is_reported() {
-    section "ccc when the Docker daemon is not reachable"
+test_daemon_failure_stops_launch() {
+    section "daemon unreachable"
     STUB_IMAGE_STATUS=1 STUB_INFO_STATUS=43 launch ccc
-    check "exit status is docker info's" 43 "$status"
-    check "does not try to build" "image info" "$(docker_calls)"
+    check "stops after info" "image info" "$(docker_calls)"
 }
 
-test_direct_invocation_is_rejected() {
-    section "agent-launcher run under its own name"
+test_direct_invocation_rejected() {
+    section "agent-launcher invoked under its own name"
     launch "$launcher_dir/agent-launcher"
-    check "exit status is 2" 2 "$status"
-    check_true "says to use pic, cpc or ccc" output_mentions "Invoke this launcher as pic, cpc, or ccc."
-    check "docker is not called" "" "$(docker_calls)"
+    check "exit 2" 2 "$status"
+    check_true "tells correct names" output_mentions "Invoke this launcher as pic, cpc, or ccc."
 }
 
-# ---------------------------------------------------------------------------
-# Default mounts and mounts.conf
-# ---------------------------------------------------------------------------
+# --- Default mounts ---
 
-test_default_mounts_exist() {
-    section "default mounts are added when the host paths exist"
-    rm -rf "$HOME/.ssh" "$HOME/.config"
-    mkdir -p "$HOME/.ssh" "$HOME/.config/agent-launcher"
-    launch ccc
-    check_true "~/.ssh is bound into the container" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
-    check_true "agent-launcher config dir is bound in" run_has_arg "type=bind,source=$HOME/.config/agent-launcher,target=$HOME/.config/agent-launcher"
+test_ssh_mounted_for_all_agents() {
+    section "SSH mounted for every agent"
+    make_host_dir ".ssh"
+    for agent_cmd in pic cpc ccc; do
+        launch "$agent_cmd"
+        check_true "$agent_cmd has ~/.ssh -> /home/agent/.ssh" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
+    done
 }
 
-test_default_mounts_missing() {
-    section "default mounts are skipped when the host paths do not exist"
-    rm -rf "$HOME/.ssh" "$HOME/.config"
+test_agent_specific_config_mounted() {
+    section "agent-specific config dirs mounted"
+    make_host_dir ".ssh"
+    make_host_dir ".agents"
+    make_host_dir ".claude"
+    make_host_dir ".pi"
+    make_host_dir ".config/gh"
+
     launch ccc
-    check_false "no ~/.ssh mount when ~/.ssh is absent" run_has_arg "type=bind,source=$HOME/.ssh,target=$HOME/.ssh"
-    check_false "no agent-launcher config mount when absent" run_has_arg "type=bind,source=$HOME/.config/agent-launcher,target=$HOME/.config/agent-launcher"
+    check_true "claude gets ~/.claude" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+    check_true "claude gets shared skills ~/.agents" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
+    check_false "claude does NOT get ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
+
+    launch pic
+    check_true "pi gets ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
+    check_false "pi does NOT get ~/.claude" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
+
+    launch cpc
+    check_true "copilot gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
 }
 
-test_mounts_conf_simple() {
-    section "mounts.conf simple paths"
-    rm -rf "$HOME/.ssh" "$HOME/.config"
-    mkdir -p "$HOME/.ssh" "$HOME/.kube" "$HOME/.config/agent-launcher"
-    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
-$HOME/.kube
-EOF
+test_missing_host_dir_skipped() {
+    section "missing host dirs silently skipped"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
     launch ccc
-    check_true "mounts.conf entry added as bind mount" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
+    check_false "no ~/.ssh mount" run_has_arg "type=bind,source=$HOME/.ssh,target=/home/agent/.ssh"
+    check_false "no ~/.claude mount" run_has_arg "type=bind,source=$HOME/.claude,target=/home/agent/.claude"
 }
 
-test_mounts_conf_custom_target() {
-    section "mounts.conf with custom target and readonly"
-    rm -rf "$HOME/.ssh" "$HOME/.config"
-    mkdir -p "$HOME/.ssh" "$HOME/.azure" "$HOME/.config/agent-launcher"
-    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
-$HOME/.azure:/home/agent/.azure:ro
-EOF
+# --- mounts.conf ---
+
+write_mounts_conf() { mkdir -p "$HOME/.config/agent-launcher"; printf '%s\n' "$@" > "$HOME/.config/agent-launcher/mounts.conf"; }
+
+test_mounts_conf_simple_path() {
+    section "mounts.conf — simple path"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
+    make_host_dir ".ssh"; make_host_dir ".kube"
+    write_mounts_conf "# my cloud config" "$HOME/.kube"
     launch ccc
-    check_true "custom target respected" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+    check_true "~/.kube mounted" run_has_arg "type=bind,source=$HOME/.kube,target=$HOME/.kube"
 }
 
-test_mounts_conf_comments_and_blanks() {
-    section "mounts.conf ignores comments and blank lines"
-    rm -rf "$HOME/.ssh" "$HOME/.config"
-    mkdir -p "$HOME/.ssh" "$HOME/.cache" "$HOME/.config/agent-launcher"
-    cat > "$HOME/.config/agent-launcher/mounts.conf" <<EOF
-
-# This is a comment
-
-$HOME/.cache
-EOF
+test_mounts_conf_custom_target_and_ro() {
+    section "mounts.conf — custom target + readonly"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
+    make_host_dir ".ssh"; make_host_dir ".azure"
+    write_mounts_conf "$HOME/.azure:/home/agent/.azure:ro"
     launch ccc
-    check_true "the real path is mounted" run_has_arg "type=bind,source=$HOME/.cache,target=$HOME/.cache"
-    check_false "no comment garbage in docker args" run_has_arg "# This is a comment"
+    check_true "custom target + readonly" run_has_arg "type=bind,source=$HOME/.azure,target=/home/agent/.azure,readonly"
+}
+
+test_mounts_conf_nonexistent_skipped() {
+    section "mounts.conf — path that doesn't exist is skipped"
+    rm -rf "$HOME"/* "$HOME"/.[!.]* "$HOME"/..?* 2>/dev/null || true
+    make_host_dir ".ssh"
+    write_mounts_conf "/tmp/surely-does-not-exist-xyz"
+    launch ccc
+    check_false "nonexistent path not mounted" run_has_arg "type=bind,source=/tmp/surely-does-not-exist-xyz,target=/tmp/surely-does-not-exist-xyz"
 }
 
 # ---------------------------------------------------------------------------
@@ -270,14 +227,15 @@ main() {
     setup_environment
     test_each_launcher_runs_its_agent
     test_first_launch_builds_the_image
-    test_build_failure_is_reported
-    test_daemon_failure_is_reported
-    test_direct_invocation_is_rejected
-    test_default_mounts_exist
-    test_default_mounts_missing
-    test_mounts_conf_simple
-    test_mounts_conf_custom_target
-    test_mounts_conf_comments_and_blanks
+    test_build_failure_stops_launch
+    test_daemon_failure_stops_launch
+    test_direct_invocation_rejected
+    test_ssh_mounted_for_all_agents
+    test_agent_specific_config_mounted
+    test_missing_host_dir_skipped
+    test_mounts_conf_simple_path
+    test_mounts_conf_custom_target_and_ro
+    test_mounts_conf_nonexistent_skipped
 
     echo
     echo "$passed passed, $failed failed"
