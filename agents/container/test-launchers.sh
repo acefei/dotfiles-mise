@@ -586,6 +586,36 @@ test_gh_config_is_shared_through_mounts_conf() {
     done
 }
 
+# The file the repo seeds must do what it says: with it in place, every agent gets the
+# gh config and nothing is reported.
+test_seeded_mounts_conf_gives_gh_to_every_agent() {
+    section "the seeded mounts.conf mounts ~/.config/gh for every agent, quietly"
+    reset_home
+    make_host_dir ".config/gh"
+    mkdir -p "$HOME/.config/agent-launcher"
+    cp "$launcher_dir/../../config/agent-launcher/mounts.conf" "$HOME/.config/agent-launcher/mounts.conf"
+    local agent
+    for agent in ccc pic cpc; do
+        launch "$agent"
+        check_true "$agent gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+        check "$agent prints nothing" "" "$output"
+    done
+}
+
+# setup-dotfiles copies the file once and never overwrites an edited one.
+test_setup_seeds_mounts_conf_once() {
+    section "setup_agent_launcher seeds mounts.conf once"
+    reset_home
+    local repo="$launcher_dir/../.."
+    local dest="$HOME/.config/agent-launcher/mounts.conf"
+    ( export MISE_PROJECT_ROOT="$repo"; source "$repo/lib/utils.sh"; source "$repo/lib/dotfiles.sh"; setup_agent_launcher ) >/dev/null 2>&1
+    check_true "the file is created" test -f "$dest"
+    check_true "it lists the gh config" grep -Fxq '$HOME/.config/gh' "$dest"
+    echo "# my own edit" > "$dest"
+    ( export MISE_PROJECT_ROOT="$repo"; source "$repo/lib/utils.sh"; source "$repo/lib/dotfiles.sh"; setup_agent_launcher ) >/dev/null 2>&1
+    check "an edited file is kept" "# my own edit" "$(cat "$dest")"
+}
+
 # mounts.<agent>.conf adds mounts for one agent only, so a credential for one CLI is not
 # handed to the others.
 test_per_agent_mounts_file() {
@@ -635,6 +665,8 @@ main() {
     test_mounts_conf_reports_what_it_skips
     test_mounts_conf_must_be_a_regular_file
     test_gh_config_is_shared_through_mounts_conf
+    test_seeded_mounts_conf_gives_gh_to_every_agent
+    test_setup_seeds_mounts_conf_once
     test_per_agent_mounts_file
 
     echo

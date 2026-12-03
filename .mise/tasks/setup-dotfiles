@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-#MISE description="Link or include the git, tmux and vim config and the utility scripts, install the tmux and vim plugins"
+#MISE description="Link or include the git, tmux and vim config and the utility scripts, seed the launcher mounts file, install the tmux and vim plugins"
 set -uo pipefail
 source "$MISE_PROJECT_ROOT/lib/utils.sh"
 source "$MISE_PROJECT_ROOT/lib/dotfiles.sh"
 
-run_steps setup_utility setup_git setup_tmux setup_vim
+run_steps setup_utility setup_agent_launcher setup_git setup_tmux setup_vim

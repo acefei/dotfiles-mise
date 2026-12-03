@@ -89,7 +89,8 @@ about again.
 
 ### Mounting more paths
 
-Add one path per line to `~/.config/agent-launcher/mounts.conf`. Entries are
+`mise run setup-dotfiles` creates `~/.config/agent-launcher/mounts.conf` once, with the
+`~/.config/gh` entry, and never overwrites it. Add one path per line to that file. Entries are
 writable unless you add `:ro`.
 
 ```
