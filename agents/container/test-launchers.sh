@@ -195,11 +195,15 @@ make_agent_socket() {
     (cd "$(dirname "$1")" && python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$(basename "$1")")
 }
 
-# Make `uname -s` report Darwin for one launch, to exercise the macOS code path.
-pretend_to_be_a_mac() {
-    mkdir -p "$scratch/darwin"
-    printf '#!/usr/bin/env bash\necho Darwin\n' > "$scratch/darwin/uname"
-    chmod +x "$scratch/darwin/uname"
+# uname_as <Darwin|Linux>   prints a directory to put first on PATH so that `uname -s`
+# reports that OS. The launcher picks its ssh-agent path from `uname -s`, so tests for one
+# platform must pin it, or they would only pass when the suite runs on that platform.
+uname_as() {
+    local os=$1 dir="$scratch/uname-$1"
+    mkdir -p "$dir"
+    printf '#!/usr/bin/env bash\necho %s\n' "$os" > "$dir/uname"
+    chmod +x "$dir/uname"
+    echo "$dir"
 }
 
 # ---------------------------------------------------------------------------
@@ -325,39 +329,42 @@ test_ssh_keys_are_never_mounted() {
 test_ssh_agent_is_forwarded_on_linux() {
     section "a running ssh-agent is forwarded (Linux)"
     reset_home
+    local linux_path
+    linux_path=$(uname_as Linux)
     if ! command -v python3 >/dev/null 2>&1; then
         skip "ssh-agent forwarding" "python3 is needed to create a socket"
         return
     fi
     make_agent_socket "$HOME/agent.sock"
-    SSH_AUTH_SOCK="$HOME/agent.sock" launch ccc
+    PATH="$linux_path:$PATH" SSH_AUTH_SOCK="$HOME/agent.sock" launch ccc
     check_true "the agent socket is mounted" run_has_arg "type=bind,source=$HOME/agent.sock,target=/run/ssh-agent.sock"
     check_true "SSH_AUTH_SOCK points at it inside the container" run_has_arg "SSH_AUTH_SOCK=/run/ssh-agent.sock"
     check_false "no extra group is needed on Linux" run_has_fragment "--group-add"
 
     section "no ssh-agent, nothing is forwarded"
-    launch ccc
+    PATH="$linux_path:$PATH" launch ccc
     check_false "no socket mount" run_has_fragment "ssh-agent.sock"
     check_false "no SSH_AUTH_SOCK" run_has_fragment "SSH_AUTH_SOCK"
 
     section "SSH_AUTH_SOCK that is not a socket is ignored"
     : > "$HOME/not-a-socket"
-    SSH_AUTH_SOCK="$HOME/not-a-socket" launch ccc
+    PATH="$linux_path:$PATH" SSH_AUTH_SOCK="$HOME/not-a-socket" launch ccc
     check_false "no SSH_AUTH_SOCK" run_has_fragment "SSH_AUTH_SOCK"
 }
 
 test_ssh_agent_is_forwarded_on_a_mac() {
     section "on macOS the Docker Desktop agent path is used"
     reset_home
-    pretend_to_be_a_mac
-    PATH="$scratch/darwin:$PATH" SSH_AUTH_SOCK=/private/tmp/com.apple.launchd.x/Listeners launch ccc
+    local mac_path
+    mac_path=$(uname_as Darwin)
+    PATH="$mac_path:$PATH" SSH_AUTH_SOCK=/private/tmp/com.apple.launchd.x/Listeners launch ccc
     check_true "the Docker Desktop socket is mounted" run_has_arg "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock"
     check_true "SSH_AUTH_SOCK points at it" run_has_arg "SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock"
     check_false "the host socket path is not mounted" run_has_fragment "launchd"
     check_true "the container user joins group 0 to reach the root-owned socket" run_has_option "--group-add" "0"
 
     section "on macOS with no agent, nothing is forwarded"
-    PATH="$scratch/darwin:$PATH" launch ccc
+    PATH="$mac_path:$PATH" launch ccc
     check_false "no SSH_AUTH_SOCK" run_has_fragment "SSH_AUTH_SOCK"
     check_false "no group is added" run_has_fragment "--group-add"
 }
