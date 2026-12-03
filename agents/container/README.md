@@ -58,7 +58,6 @@ is owned by root.
 | `~/.claude` | `/home/agent/.claude` | `ccc` |
 | `~/.pi` | `/home/agent/.pi` | `pic` |
 | `~/.copilot` | `/home/agent/.copilot` | `cpc` |
-| `~/.config/gh` | `/home/agent/.config/gh` | `cpc` |
 
 Because these are writable binds, a skill edited on the host is live in the
 container at the next command, and what the agent writes (tokens, session state,
@@ -66,7 +65,7 @@ skill data) lands back on the host. There is one state, not a container copy.
 
 That also means code running in the container can change these files, and some of
 them run on the host later (for example hooks in `~/.claude/settings.json`), and
-`~/.config/gh` holds a GitHub token. Mount only what you accept an agent writing to.
+a login such as `~/.config/gh` is a token. Mount only what you accept an agent writing to.
 A mount is added only when the host path exists.
 
 On macOS, `gh` and the native CLIs keep their logins in the Keychain, which a container cannot
@@ -94,6 +93,9 @@ Add one path per line to `~/.config/agent-launcher/mounts.conf`. Entries are
 writable unless you add `:ro`.
 
 ```
+# GitHub CLI login, so every agent can clone and push code
+$HOME/.config/gh
+
 # Cloud and container credentials
 $HOME/.kube
 $HOME/.azure
