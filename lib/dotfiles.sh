@@ -13,11 +13,14 @@ setup_utility() {
     done
 }
 
-# Seed the launchers' shared mounts file once. It is yours to edit, so it is copied, not
-# linked, and an existing file is kept as it is.
+# Seed the launchers' mounts and secrets lists once. They are yours to edit, so they are
+# copied, not linked, and an existing file is kept as it is.
 setup_agent_launcher() {
     install -d "$HOME/.config/agent-launcher"
-    copy_once "$MISE_PROJECT_ROOT/config/agent-launcher/mounts.conf" "$HOME/.config/agent-launcher/mounts.conf"
+    local seed
+    for seed in "$MISE_PROJECT_ROOT"/config/agent-launcher/*; do
+        copy_once "$seed" "$HOME/.config/agent-launcher/${seed##*/}"
+    done
 }
 
 setup_git() {
