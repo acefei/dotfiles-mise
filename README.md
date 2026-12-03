@@ -99,7 +99,7 @@ reports each step that failed:
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
 | Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings, links `CLAUDE.md`, registers the marketplace, installs the plugins |
 | Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings and `models.json`, links the lint files, installs the extensions, tests the models |
-| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Claude Code and Pi |
+| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then removes the duplicates it can prove redundant and reports the rest |
 
 A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
