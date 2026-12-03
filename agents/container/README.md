@@ -57,6 +57,7 @@ is owned by root.
 | `~/.agents` | `/home/agent/.agents` | all agents (shared skills) |
 | `~/.claude` | `/home/agent/.claude` | `ccc` |
 | `~/.pi` | `/home/agent/.pi` | `pic` |
+| `~/.copilot` | `/home/agent/.copilot` | `cpc` |
 | `~/.config/gh` | `/home/agent/.config/gh` | `cpc` |
 
 Because these are writable binds, a skill edited on the host is live in the
@@ -67,6 +68,11 @@ That also means code running in the container can change these files, and some o
 them run on the host later (for example hooks in `~/.claude/settings.json`), and
 `~/.config/gh` holds a GitHub token. Mount only what you accept an agent writing to.
 A mount is added only when the host path exists.
+
+On macOS, `gh` and the native CLIs keep their logins in the Keychain, which a container cannot
+read, so a login made on the Mac is not visible inside the container. Sign in once from inside
+(`/login` in `cpc`); on Linux the container has no Keychain, so Copilot CLI then stores the
+login in the mounted `~/.copilot`, which means it lives in a file on the host.
 
 ### SSH
 

@@ -389,6 +389,7 @@ test_agent_config_dirs_are_writable() {
     make_host_dir ".claude"
     make_host_dir ".pi"
     make_host_dir ".config/gh"
+    make_host_dir ".copilot"
     make_host_dir ".agents"
 
     launch ccc
@@ -396,12 +397,15 @@ test_agent_config_dirs_are_writable() {
     check_true "claude gets the shared skills directory" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
     check_false "claude does not get ~/.pi" run_has_fragment "source=$HOME/.pi"
     check_false "claude does not get ~/.config/gh" run_has_fragment "source=$HOME/.config/gh"
+    check_false "claude does not get ~/.copilot" run_has_fragment "source=$HOME/.copilot"
 
     launch pic
+    check_false "pi does not get ~/.copilot" run_has_fragment "source=$HOME/.copilot"
     check_true "pi gets ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
     check_false "pi does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
 
     launch cpc
+    check_true "copilot gets ~/.copilot" run_has_arg "type=bind,source=$HOME/.copilot,target=/home/agent/.copilot"
     check_true "copilot gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
     check_false "copilot does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
 }
