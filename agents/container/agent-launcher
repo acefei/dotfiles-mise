@@ -114,7 +114,9 @@ names=()
 while IFS= read -r line; do
     if [[ ${line%%[ =]*} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then names+=("${line%%[ =]*}"); else warn "ignoring secret name '$line'."; fi
 done < <(list_file "$conf/secrets.conf"; list_file "$conf/secrets.$agent.conf")
-if (( ${#names[@]} )) && command -v secrets >/dev/null && [[ -f ${SECRETS_FILE:-$HOME/.config/mise/secrets.json} ]]; then
+# Needs the store and the tools `secrets` runs on; without them there is nothing to inject, quietly.
+if (( ${#names[@]} )) && command -v secrets >/dev/null && command -v sops >/dev/null && command -v jq >/dev/null \
+        && [[ -f ${SECRETS_FILE:-$HOME/.config/mise/secrets.json} ]]; then
     names_file=$(mktemp)
     printf '%s\n' "${names[@]}" > "$names_file"
     # Its stderr is shown only when it fails: a first run may print a tool installer's progress.

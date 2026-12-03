@@ -77,7 +77,7 @@ Secrets stay on the host. `secrets.conf` (all agents) and `secrets.<agent>.conf`
 per line. The launcher reads those names from your sops store with `utility/secrets`
 (`secrets export --file ... --on-missing keep`) and passes them to `docker run` **by name**, so a
 value never appears on a command line, and the agent sees them as environment variables. A name
-that is not in the store, no store, or no `secrets` command: nothing is passed, silently. A store
+that is not in the store, no store, or no `secrets`, `sops` or `jq` on your `PATH` (for example a non-login shell without mise's shims): nothing is passed, silently. A store
 that exists but cannot be read gives one warning and the agent starts without secrets.
 
 ```

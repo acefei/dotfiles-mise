@@ -46,7 +46,9 @@ while read -r name; do
     value=$(sed -n "s/^$name=//p" "$STUB_DIR/store"); [[ -z $value ]] || echo "export $name='$value'"
 done < "$3"
 STUB
-chmod +x "$scratch/docker" "$scratch/with-secrets/secrets"
+for tool in sops jq; do printf '#!/usr/bin/env bash\n' > "$scratch/with-secrets/$tool"; done   # present, as on a real machine
+mkdir "$scratch/only-secrets"; ln -s "$scratch/with-secrets/secrets" "$scratch/with-secrets/jq" "$scratch/only-secrets/"   # no sops
+chmod +x "$scratch/docker" "$scratch/with-secrets"/*
 
 # An empty HOME, so no real settings, config, agent or secrets store can change the result.
 mkdir "$scratch/home" "$scratch/project" "$scratch/tmp" "$scratch/bin"
@@ -279,6 +281,9 @@ test_secrets() {
     store GITHUB_TOKEN=x
     PATH="$scratch:$scratch/bin:/usr/bin:/bin" launch ccc       # a PATH with no `secrets` on it
     check "no secrets command: quiet" "$STUB_EXIT|" "$status|$output"
+    PATH="$scratch:$scratch/only-secrets:$scratch/bin:/usr/bin:/bin" launch ccc    # `secrets` but no `sops`
+    check "secrets and jq but no sops: quiet" "$STUB_EXIT|" "$status|$output"
+    refute "... and nothing is passed" opt -e GITHUB_TOKEN
     STUB_SECRETS_FAIL=1 launch ccc
     ensure "an unreadable store warns" said "could not read the secrets store"
     ensure "... with the reason" said "secrets: cannot decrypt"
