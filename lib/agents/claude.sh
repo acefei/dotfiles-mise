@@ -42,19 +42,7 @@ setup_claude() {
     install -d "$claude_dir"
 
     copy_once "$MISE_PROJECT_ROOT/agents/claude/settings.json" "$claude_dir/settings.json"
-
-    local claude_md="$claude_dir/CLAUDE.md"
-    local repo_claude_md="$MISE_PROJECT_ROOT/agents/claude/CLAUDE.md"
-    if [[ -e "$claude_md" && ! -L "$claude_md" ]]; then
-        if grep -qF "@$repo_claude_md" "$claude_md"; then
-            echo "Claude CLAUDE.md already imports the repo file"
-        else
-            printf '\n@%s\n' "$repo_claude_md" >> "$claude_md"
-            echo "Imported the repo CLAUDE.md from your existing $claude_md"
-        fi
-    else
-        link_config "$repo_claude_md" "$claude_md"
-    fi
+    copy_once "$MISE_PROJECT_ROOT/agents/claude/CLAUDE.md" "$claude_dir/CLAUDE.md"
 
     local marketplace plugin marketplace_name failed=""
 
