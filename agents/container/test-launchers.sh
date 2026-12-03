@@ -152,6 +152,18 @@ test_agent_config() {
     done
 }
 
+# Tools write absolute host paths into the config (hooks, helpers), so those must resolve too.
+test_config_at_host_path() {
+    section "the agent config is also mounted at its host path"
+    reset; mkdir -p "$HOME"/{.claude,.pi,.copilot}
+    local pair agent dir
+    for pair in $AGENTS; do
+        agent=${pair#*:}; dir=$HOME/$(config_dir "$agent"); launch "${pair%:*}"
+        ensure "$agent: at /home/agent" mounted "$dir" "$A/$(config_dir "$agent")"
+        ensure "$agent: and at its host path" mounted "$dir" "$dir"
+    done
+}
+
 test_mount_points() {
     section "mount points are created as you, so Docker does not create them as root"
     reset; mkdir -p "$HOME/.config/gh" "$HOME/.claude" "$HOME/.ssh"; echo host > "$HOME/.ssh/known_hosts"
@@ -264,7 +276,7 @@ test_seeded_config() {
 
 main() {
     local t
-    for t in test_dispatch test_image_build test_refusals test_agent_home test_agent_config test_mount_points \
+    for t in test_dispatch test_image_build test_refusals test_agent_home test_agent_config test_config_at_host_path test_mount_points \
              test_ssh test_mounts_conf test_seeded_config; do "$t"; done
     printf '\n%s passed, %s failed\n' "$passed" "$failed"
     [[ $failed -eq 0 ]]

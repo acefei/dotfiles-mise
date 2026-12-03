@@ -30,7 +30,7 @@ see everything in it.
 | Host | In the container | For |
 |------|------------------|-----|
 | `~/.local/share/agent-home/<agent>` | `/home/agent` (mode `0700`; holds the agent's logins) | each agent |
-| `~/.claude`, `~/.pi`, `~/.copilot` | same name under `/home/agent`, read-write | `ccc`, `pic`, `cpc` |
+| `~/.claude`, `~/.pi`, `~/.copilot` | same name under `/home/agent`, and at the same host path (so absolute paths that tools write into the config, such as hook scripts, resolve), read-write | `ccc`, `pic`, `cpc` |
 | `~/.agents` (shared skills) | `/home/agent/.agents`, read-write | all |
 | `~/.ssh/known_hosts` | `/home/agent/.ssh/known_hosts`, read-only | all |
 | your ssh-agent socket | forwarded (below) | all |
