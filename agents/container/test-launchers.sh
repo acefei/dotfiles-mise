@@ -40,6 +40,7 @@ STUB
 mkdir "$scratch/with-secrets"
 cat > "$scratch/with-secrets/secrets" <<'STUB'
 #!/usr/bin/env bash
+[[ ${STUB_SECRETS_NOISE:-} != 1 ]] || echo 'mise installing sops...' >&2
 [[ ${STUB_SECRETS_FAIL:-} != 1 ]] || { echo 'secrets: cannot decrypt' >&2; exit 1; }
 while read -r name; do
     value=$(sed -n "s/^$name=//p" "$STUB_DIR/store"); [[ -z $value ]] || echo "export $name='$value'"
@@ -55,6 +56,7 @@ export PATH="$scratch:$scratch/with-secrets:$scratch/bin:$PATH"
 unset HERDR_AGENT HERDR_ENV SSH_AUTH_SOCK
 cd "$scratch/project" || exit 1
 A=/home/agent
+secrets_cli=$(cd "$repo" && pwd -P)/utility/secrets
 CONF=$HOME/.config/agent-launcher
 
 # --- Helpers ------------------------------------------------------------------------------
@@ -156,6 +158,7 @@ test_agent_config() {
         agent=${pair#*:}; launch "${pair%:*}"
         ensure "$agent gets $(config_dir "$agent")" mounted "$HOME/$(config_dir "$agent")" "$A/$(config_dir "$agent")"
         ensure "$agent gets the shared skills" mounted "$HOME/.agents" $A/.agents
+        ensure "$agent gets the secrets command" mounted "$secrets_cli" /usr/local/bin/secrets ro
         for other in claude pi copilot; do
             [[ $other == "$agent" ]] || refute "$agent does not get $(config_dir "$other")" frag "source=$HOME/$(config_dir "$other"),"
         done
@@ -267,6 +270,8 @@ test_secrets() {
     ensure "... and its own" opt -e NVIDIA_API_KEY
     check "no temporary file is left behind" "" "$(ls "$TMPDIR")"
     unset STUB_PRINT
+    STUB_SECRETS_NOISE=1 launch ccc
+    check "a tool installer's chatter from a successful secrets call is hidden" "$STUB_EXIT|" "$status|$output"
 
     section "no store, no secrets command, or a store that cannot be read"
     reset; conf secrets.conf GITHUB_TOKEN
@@ -276,6 +281,7 @@ test_secrets() {
     check "no secrets command: quiet" "$STUB_EXIT|" "$status|$output"
     STUB_SECRETS_FAIL=1 launch ccc
     ensure "an unreadable store warns" said "could not read the secrets store"
+    ensure "... with the reason" said "secrets: cannot decrypt"
     check "... and the launch still goes ahead without secrets" "$STUB_EXIT" "$status"
     reset; conf secrets.conf 1BAD a-b; store GITHUB_TOKEN=x; launch ccc
     ensure "an invalid name is reported and ignored" said "ignoring secret name '1BAD'"
@@ -288,11 +294,12 @@ test_seeded_config() {
     local pair
     for pair in $AGENTS; do launch "${pair%:*}"; check "${pair#*:} runs and prints nothing" "$STUB_EXIT|" "$status|$output"; done
 
-    section "the seeded config gives every agent the gh config and the token, when they exist"
-    reset; seed; mkdir -p "$HOME/.config/gh"; store GITHUB_TOKEN=gh-secret-1
+    section "the seeded config gives every agent the gh config, the sops store and the token, when they exist"
+    reset; seed; mkdir -p "$HOME/.config/gh" "$HOME/.config/mise"; store GITHUB_TOKEN=gh-secret-1
     for pair in $AGENTS; do
         launch "${pair%:*}"
         ensure "${pair#*:} gets ~/.config/gh" mounted "$HOME/.config/gh" $A/.config/gh
+        ensure "${pair#*:} gets the sops store read-only, so \`secrets\` works inside" mounted "$HOME/.config/mise" $A/.config/mise ro
         ensure "${pair#*:} gets GITHUB_TOKEN" opt -e GITHUB_TOKEN
         check "${pair#*:} prints nothing" "" "$output"
     done

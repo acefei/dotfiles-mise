@@ -33,6 +33,7 @@ see everything in it.
 | `~/.claude`, `~/.pi`, `~/.copilot` | same name under `/home/agent`, read-write | `ccc`, `pic`, `cpc` |
 | `~/.agents` (shared skills) | `/home/agent/.agents`, read-write | all |
 | `~/.ssh/known_hosts` | `/home/agent/.ssh/known_hosts`, read-only | all |
+| `utility/secrets` (this repo) | `/usr/local/bin/secrets`, read-only; the image has `sops` and `jq` | all |
 | your ssh-agent socket | forwarded (below) | all |
 
 Writable config means an edit on either side is live on the other. It also means code in the
@@ -85,7 +86,15 @@ GITHUB_TOKEN
 
 `mise run setup-dotfiles` seeds `secrets.conf` with `GITHUB_TOKEN` and `secrets.pi.conf` with
 `NVIDIA_API_KEY`. Add secrets with `secrets set NAME`; see [docs/secrets.md](../../docs/secrets.md).
-A value is visible to `docker inspect` on the container while it runs.
+A value is visible to `docker inspect` on the container while it runs. The launcher shows the
+`secrets` command's output only when it fails, so a tool installer's first-run progress (mise
+installing `sops`) does not reach your terminal.
+
+The `secrets` command is also inside the container, but it can only read a store it can reach.
+The seeded `mounts.conf` mounts `~/.config/mise` (the sops store **and the age key**) read-only so
+`secrets get` works there, as in the old `ccc`. That lets anything in the container decrypt your
+whole store: read-only stops rewriting the key, not reading it. Delete that line to keep the key
+on the host; the names in `secrets.conf` are still passed in as environment variables.
 
 ## Tests
 
