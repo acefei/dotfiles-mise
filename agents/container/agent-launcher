@@ -120,9 +120,13 @@ add_host_mount "$HOME/.agents" "$CONTAINER_HOME/.agents" || true
 # come along read-only.
 forward_ssh_agent() {
     if [[ $(uname -s) == Darwin ]]; then
-        # Docker Desktop publishes the macOS agent at this fixed path in its VM.
+        # Docker Desktop publishes the macOS agent at this fixed path in its VM. The socket
+        # is owned by root:root with mode 660, so the agent's non-root user could not
+        # connect ("Permission denied"). Group 0 gives it the group access; it still runs
+        # as you.
         [[ -n ${SSH_AUTH_SOCK:-} ]] || return 0
-        flags+=(--mount "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock" \
+        flags+=(--group-add 0 \
+            --mount "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock" \
             -e "SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock")
     elif [[ -S ${SSH_AUTH_SOCK:-} ]]; then
         if [[ $SSH_AUTH_SOCK == *,* ]]; then

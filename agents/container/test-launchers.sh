@@ -93,6 +93,11 @@ run_has_arg() {
     grep -Fxq -- "$1" "$scratch/run-args"
 }
 
+# True when `docker run` received this option followed by this value, as two arguments.
+run_has_option() {
+    grep -A1 -Fx -- "$1" "$scratch/run-args" | grep -Fxq -- "$2"
+}
+
 # True when `docker run` received any argument containing this text.
 run_has_fragment() {
     grep -Fq -- "$1" "$scratch/run-args"
@@ -328,6 +333,7 @@ test_ssh_agent_is_forwarded_on_linux() {
     SSH_AUTH_SOCK="$HOME/agent.sock" launch ccc
     check_true "the agent socket is mounted" run_has_arg "type=bind,source=$HOME/agent.sock,target=/run/ssh-agent.sock"
     check_true "SSH_AUTH_SOCK points at it inside the container" run_has_arg "SSH_AUTH_SOCK=/run/ssh-agent.sock"
+    check_false "no extra group is needed on Linux" run_has_fragment "--group-add"
 
     section "no ssh-agent, nothing is forwarded"
     launch ccc
@@ -348,10 +354,12 @@ test_ssh_agent_is_forwarded_on_a_mac() {
     check_true "the Docker Desktop socket is mounted" run_has_arg "type=bind,source=/run/host-services/ssh-auth.sock,target=/run/host-services/ssh-auth.sock"
     check_true "SSH_AUTH_SOCK points at it" run_has_arg "SSH_AUTH_SOCK=/run/host-services/ssh-auth.sock"
     check_false "the host socket path is not mounted" run_has_fragment "launchd"
+    check_true "the container user joins group 0 to reach the root-owned socket" run_has_option "--group-add" "0"
 
     section "on macOS with no agent, nothing is forwarded"
     PATH="$scratch/darwin:$PATH" launch ccc
     check_false "no SSH_AUTH_SOCK" run_has_fragment "SSH_AUTH_SOCK"
+    check_false "no group is added" run_has_fragment "--group-add"
 }
 
 test_known_hosts_is_mounted_read_only() {
