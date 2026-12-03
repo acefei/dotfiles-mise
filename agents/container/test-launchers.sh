@@ -18,7 +18,8 @@ passed=0
 failed=0
 
 # --- Stubs and environment ----------------------------------------------------------------
-# docker records its subcommands and, for `run`, its arguments (one per line) and HERDR_AGENT.
+# docker records its subcommands and, for `run`, its arguments (one per line), HERDR_AGENT and
+# the value of each variable named in STUB_PRINT.
 # STUB_IMAGE_STATUS, STUB_INFO_STATUS and STUB_BUILD_STATUS set the exit status of
 # `image inspect`, `info` and `build`.
 cat > "$scratch/docker" <<'STUB'
@@ -30,11 +31,30 @@ case "$1" in
     build) exit "${STUB_BUILD_STATUS:-0}" ;;
     run)   printf '%s\n' "$@" > "$STUB_DIR/run-args"
            echo "${HERDR_AGENT:-}" > "$STUB_DIR/run-herdr"
+           for n in ${STUB_PRINT:-}; do echo "$n=${!n-}"; done > "$STUB_DIR/run-env"
            exit "$STUB_EXIT" ;;
     *)     exit 99 ;;
 esac
 STUB
-chmod +x "$scratch/docker"
+# A `secrets` command reading NAME=value lines from $scratch/store (`list`, and `exec -- CMD`),
+# with sops and jq present beside it. STUB_SECRETS_FAIL=1 makes `list` fail like a store that
+# cannot be decrypted. It is put on PATH only by the secrets tests.
+mkdir "$scratch/with-secrets"
+cat > "$scratch/with-secrets/secrets" <<'STUB'
+#!/usr/bin/env bash
+case $1 in
+    list) [[ ${STUB_SECRETS_FAIL:-} != 1 ]] || exit 1
+          cut -d= -f1 "$STUB_DIR/store" ;;
+    exec) shift 2
+          while IFS== read -r name value; do export "$name=$value"; done < "$STUB_DIR/store"
+          exec "$@" ;;
+esac
+STUB
+printf '#!/bin/sh\n' > "$scratch/with-secrets/sops"
+printf '#!/bin/sh\n' > "$scratch/with-secrets/jq"
+chmod +x "$scratch/docker" "$scratch/with-secrets"/*
+mkdir "$scratch/no-sops"    # `secrets` and jq, but no sops, as in a shell without mise's shims
+ln -s "$scratch/with-secrets/secrets" "$scratch/with-secrets/jq" "$scratch/no-sops/"
 
 # An empty HOME, so no real settings, config or agent can change the result.
 mkdir "$scratch/home" "$scratch/project" "$scratch/bin"
@@ -274,10 +294,52 @@ test_seeded_config() {
     check "an edited file is kept" "# my edit" "$(cat "$CONF/mounts.conf")"
 }
 
+# --- Secrets ---------------------------------------------------------------------------------
+store() {    # store NAME=value...: a host store with these secrets
+    mkdir -p "$HOME/.config/mise"
+    echo '{}' > "$HOME/.config/mise/secrets.json"
+    printf '%s\n' "$@" > "$scratch/store"
+}
+
+test_secret_env() {
+    local pair with=$scratch/with-secrets:$PATH bare=$scratch:$scratch/bin:/usr/bin:/bin
+    for pair in $AGENTS; do
+        section "${pair%:*}: every secret in the host store reaches the agent as an environment variable"
+        reset; store GITHUB_TOKEN=gh-secret-1 NVIDIA_API_KEY=nv-secret-2
+        PATH=$with STUB_PRINT="GITHUB_TOKEN NVIDIA_API_KEY" HERDR_ENV=1 launch "${pair%:*}" 'two words'
+        check "docker's exit status is passed on" "$STUB_EXIT" "$status"
+        ensure "GITHUB_TOKEN is passed by name" opt -e GITHUB_TOKEN
+        ensure "NVIDIA_API_KEY is passed by name" opt -e NVIDIA_API_KEY
+        check "the values reach docker's environment" "GITHUB_TOKEN=gh-secret-1 NVIDIA_API_KEY=nv-secret-2" "$(paste -sd' ' "$scratch/run-env")"
+        refute "no value is on the command line" frag secret-
+        check "the Herdr hint survives" "${pair#*:}" "$(< "$scratch/run-herdr")"
+        check "nothing is printed" "" "$output"
+    done
+
+    section "no store, or no secrets tools: the agent starts without secrets, quietly"
+    reset
+    PATH=$with launch ccc
+    check "no store: quiet" "$STUB_EXIT|" "$status|$output"
+    refute "... nothing passed" opt -e GITHUB_TOKEN
+    store GITHUB_TOKEN=x
+    PATH=$bare launch ccc
+    check "no secrets command: quiet" "$STUB_EXIT|" "$status|$output"
+    refute "... nothing passed" opt -e GITHUB_TOKEN
+    PATH=$scratch/no-sops:$bare launch ccc
+    check "secrets but no sops: quiet" "$STUB_EXIT|" "$status|$output"
+    refute "... nothing passed" opt -e GITHUB_TOKEN
+
+    section "a store that cannot be read: one warning, then the agent starts without secrets"
+    PATH=$with STUB_SECRETS_FAIL=1 launch ccc
+    check "docker still runs" "$STUB_EXIT" "$status"
+    ensure "says why" said "could not read the secrets store"
+    refute "nothing passed" opt -e GITHUB_TOKEN
+}
+
 main() {
     local t
     for t in test_dispatch test_image_build test_refusals test_agent_home test_agent_config test_config_at_host_path test_mount_points \
-             test_ssh test_mounts_conf test_seeded_config; do "$t"; done
+             test_ssh test_mounts_conf test_secret_env test_seeded_config; do "$t"; done
     printf '\n%s passed, %s failed\n' "$passed" "$failed"
     [[ $failed -eq 0 ]]
 }

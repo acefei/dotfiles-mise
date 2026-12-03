@@ -167,14 +167,40 @@ forward_ssh_agent() {
     fi
 }
 
+# Your secrets reach the agent as environment variables. The store and its age key stay on the
+# host: `secrets exec` decrypts them into the environment of `docker run`, and `-e NAME` (a name,
+# no value, so nothing shows in `ps`) copies each one into the container. Without a store, or
+# without the tools it needs, the agent simply starts without them.
+add_secret_env() {
+    local names name
+    if ! command -v secrets >/dev/null || ! command -v sops >/dev/null || ! command -v jq >/dev/null; then
+        return
+    fi
+    if [[ ! -f ${SECRETS_FILE:-$HOME/.config/mise/secrets.json} ]]; then
+        return
+    fi
+    if ! names=$(secrets list 2>/dev/null); then
+        warn 'could not read the secrets store; starting without secrets.'
+        return
+    fi
+    for name in $names; do
+        flags+=(-e "$name")
+    done
+    if [[ -n $names ]]; then
+        with_secrets=(secrets exec --)
+    fi
+}
+
 pick_agent
 check_workspace
 ensure_image
 start_flags
 add_mounts
 forward_ssh_agent
+with_secrets=()
+add_secret_env
 # Herdr reads the agent kind from this process, the docker client in your pane.
 if [[ ${HERDR_ENV:-} == 1 ]]; then
     export HERDR_AGENT=$agent
 fi
-exec docker run --pull=never "${flags[@]}" "$image" "$agent" "$@"
+exec ${with_secrets[@]+"${with_secrets[@]}"} docker run --pull=never "${flags[@]}" "$image" "$agent" "$@"

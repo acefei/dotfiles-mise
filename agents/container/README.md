@@ -6,7 +6,7 @@ until the recipe changes. Arguments go straight to the CLI. Inside Herdr the lau
 host Docker client with the agent kind; no Herdr socket is mounted.
 
 The launcher is the entry point for everything an agent needs from the host: its config, your
-ssh-agent and common tool config such as `gh`. It starts without
+ssh-agent, common tool config such as `gh`, and your secrets as environment variables. It starts without
 warnings or errors on a machine that has none of those.
 
 ## Install
@@ -72,9 +72,15 @@ you own is ignored. A malformed entry (relative path, comma, bad target) is repo
 
 ## Secrets
 
-Your secrets store (`utility/secrets`, the sops store and the age key) stays on the host and is
-not mounted. To use a secret, run `secrets` on the host, over ssh if needed; the forwarded
-ssh-agent lets the agent reach hosts your keys allow.
+Every secret in your sops store (`utility/secrets`, see [docs/secrets.md](../../docs/secrets.md))
+reaches the agent as an environment variable. The store and its age key stay on the host: the
+launcher runs `docker run` under `secrets exec`, which decrypts the store into its environment,
+and passes each secret with `-e NAME`, a name without a value, so no value appears on a command
+line or in `ps`. With no store, or without `secrets`, `sops` and `jq` on `PATH`, the agent starts
+without secrets and nothing is printed; a store that cannot be decrypted gives one warning.
+
+Every agent gets every secret, and code in the container can read them, as can `docker inspect`
+on the running container. Keep only what agents may use in the store you run them with.
 
 ## Tests
 
