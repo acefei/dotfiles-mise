@@ -5,9 +5,9 @@ your regular user. The first launch builds the shared Docker image; later launch
 until the recipe changes. Arguments go straight to the CLI. Inside Herdr the launcher marks the
 host Docker client with the agent kind; no Herdr socket is mounted.
 
-The launcher is the entry point for everything an agent needs from the host: its config,
-your ssh-agent, common tool config such as `gh`, and secrets from your sops store. It starts
-without warnings or errors on a machine that has none of those.
+The launcher is the entry point for everything an agent needs from the host: its config, your
+ssh-agent, common tool config such as `gh`, and the `secrets` command. It starts without
+warnings or errors on a machine that has none of those.
 
 ## Install
 
@@ -34,6 +34,7 @@ see everything in it.
 | `~/.agents` (shared skills) | `/home/agent/.agents`, read-write | all |
 | `~/.ssh/known_hosts` | `/home/agent/.ssh/known_hosts`, read-only | all |
 | `utility/secrets` (this repo) | `/usr/local/bin/secrets`, read-only; the image has `sops` and `jq` | all |
+| `~/.config/mise` (sops store and age key) | same path under `/home/agent`, read-only | all |
 | your ssh-agent socket | forwarded (below) | all |
 
 Writable config means an edit on either side is live on the other. It also means code in the
@@ -71,33 +72,17 @@ ignored. Paths must be absolute and must not contain a comma. A file that is not
 you own is ignored. Anything skipped, other than a missing optional path, is reported on stderr.
 `mise run setup-dotfiles` seeds `mounts.conf` once, with the optional `~/.config/gh` entry.
 
-## Secrets: `secrets.conf`
+## Secrets
 
-Secrets stay on the host. `secrets.conf` (all agents) and `secrets.<agent>.conf` list names, one
-per line. The launcher reads those names from your sops store with `utility/secrets`
-(`secrets export --file ... --on-missing keep`) and passes them to `docker run` **by name**, so a
-value never appears on a command line, and the agent sees them as environment variables. A name
-that is not in the store, no store, or no `secrets`, `sops` or `jq` on your `PATH` (for example a non-login shell without mise's shims): nothing is passed, silently. A store
-that exists but cannot be read gives one warning and the agent starts without secrets.
-
-```
-GITHUB_TOKEN
-```
-
-`mise run setup-dotfiles` seeds `secrets.conf` with `GITHUB_TOKEN` and `secrets.pi.conf` with
-`NVIDIA_API_KEY`. Add secrets with `secrets set NAME`; see [docs/secrets.md](../../docs/secrets.md).
-A value is visible to `docker inspect` on the container while it runs. The launcher shows the
-`secrets` command's output only when it fails, so a tool installer's first-run progress (mise
-installing `sops`) does not reach your terminal.
-
-The `secrets` command is also inside the container, but it can only read a store it can reach.
-The seeded `mounts.conf` mounts `~/.config/mise` (the sops store **and the age key**) read-only so
-`secrets get` works there, as in the old `ccc`. That lets anything in the container decrypt your
-whole store: read-only stops rewriting the key, not reading it. Delete that line to keep the key
-on the host; the names in `secrets.conf` are still passed in as environment variables.
+`secrets` works inside the container as it does on the host (`secrets get NAME`,
+`secrets exec -- cmd`; see [docs/secrets.md](../../docs/secrets.md)): the launcher mounts the
+command and your sops store and age key, read-only, and the image has `sops` and `jq`. Nothing
+is mounted if you have no store. **This lets anything in the container decrypt your whole
+store**: read-only stops rewriting the key, not reading it. To keep the key on the host, remove
+`"?$HOME/.config/mise:ro"` from `specs` in `agent-launcher`.
 
 ## Tests
 
-`bash agents/container/test-launchers.sh` replaces Docker and `secrets` with stubs, so it runs
+`bash agents/container/test-launchers.sh` replaces Docker with a stub, so it runs
 offline and builds nothing. After building the image, `pic --version`, `cpc --version` and
 `ccc --version` exercise the installed binaries without sending a prompt.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Offline tests for the container launchers pic, cpc and ccc. Docker and `secrets` are stubs
-# that record what they were asked to do, so nothing is built or started:
+# Offline tests for the container launchers pic, cpc and ccc. Docker is a stub that records
+# what it was asked to do, so nothing is built or started:
 #
 #     bash agents/container/test-launchers.sh
 #
@@ -18,9 +18,9 @@ passed=0
 failed=0
 
 # --- Stubs and environment ----------------------------------------------------------------
-# docker records its subcommands and, for `run`, its arguments (one per line), HERDR_AGENT and
-# the value of every variable named in STUB_PRINT. STUB_IMAGE_STATUS, STUB_INFO_STATUS and
-# STUB_BUILD_STATUS set the exit status of `image inspect`, `info` and `build`.
+# docker records its subcommands and, for `run`, its arguments (one per line) and HERDR_AGENT.
+# STUB_IMAGE_STATUS, STUB_INFO_STATUS and STUB_BUILD_STATUS set the exit status of
+# `image inspect`, `info` and `build`.
 cat > "$scratch/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "$1" >> "$STUB_DIR/calls"
@@ -30,31 +30,17 @@ case "$1" in
     build) exit "${STUB_BUILD_STATUS:-0}" ;;
     run)   printf '%s\n' "$@" > "$STUB_DIR/run-args"
            echo "${HERDR_AGENT:-}" > "$STUB_DIR/run-herdr"
-           for n in ${STUB_PRINT:-}; do echo "$n=${!n-}"; done > "$STUB_DIR/run-env"
            exit "$STUB_EXIT" ;;
     *)     exit 99 ;;
 esac
 STUB
-# secrets: `export --file F --on-missing keep` prints `export NAME='value'` for each name F
-# lists that $scratch/store has. STUB_SECRETS_FAIL=1 makes it fail like an undecryptable store.
-mkdir "$scratch/with-secrets"
-cat > "$scratch/with-secrets/secrets" <<'STUB'
-#!/usr/bin/env bash
-[[ ${STUB_SECRETS_NOISE:-} != 1 ]] || echo 'mise installing sops...' >&2
-[[ ${STUB_SECRETS_FAIL:-} != 1 ]] || { echo 'secrets: cannot decrypt' >&2; exit 1; }
-while read -r name; do
-    value=$(sed -n "s/^$name=//p" "$STUB_DIR/store"); [[ -z $value ]] || echo "export $name='$value'"
-done < "$3"
-STUB
-for tool in sops jq; do printf '#!/usr/bin/env bash\n' > "$scratch/with-secrets/$tool"; done   # present, as on a real machine
-mkdir "$scratch/only-secrets"; ln -s "$scratch/with-secrets/secrets" "$scratch/with-secrets/jq" "$scratch/only-secrets/"   # no sops
-chmod +x "$scratch/docker" "$scratch/with-secrets"/*
+chmod +x "$scratch/docker"
 
-# An empty HOME, so no real settings, config, agent or secrets store can change the result.
-mkdir "$scratch/home" "$scratch/project" "$scratch/tmp" "$scratch/bin"
+# An empty HOME, so no real settings, config or agent can change the result.
+mkdir "$scratch/home" "$scratch/project" "$scratch/bin"
 for cmd in ccc cpc pic; do ln -s "$launcher_dir/agent-launcher" "$scratch/bin/$cmd"; done
-export HOME="$scratch/home" SECRETS_FILE="$scratch/store.json" TMPDIR="$scratch/tmp"
-export PATH="$scratch:$scratch/with-secrets:$scratch/bin:$PATH"
+export HOME="$scratch/home"
+export PATH="$scratch:$scratch/bin:$PATH"
 unset HERDR_AGENT HERDR_ENV SSH_AUTH_SOCK
 cd "$scratch/project" || exit 1
 A=/home/agent
@@ -69,7 +55,7 @@ launch() {
     status=0
     output=$("$@" 2>&1) || status=$?
 }
-reset() { rm -rf "$HOME" "$scratch/store" "$SECRETS_FILE"; mkdir -p "$HOME"; }
+reset() { rm -rf "$HOME"; mkdir -p "$HOME"; }
 calls() { [[ ! -f $scratch/calls ]] || paste -sd' ' "$scratch/calls"; }
 arg() { grep -Fxq -- "$1" "$scratch/run-args"; }                        # docker run got this argument
 frag() { grep -Fq -- "$1" "$scratch/run-args"; }                        # ... one containing this text
@@ -77,7 +63,6 @@ opt() { grep -A1 -Fx -- "$1" "$scratch/run-args" | grep -Fxq -- "$2"; }  # ... t
 mounted() { arg "type=bind,source=$1,target=$2${3:+,readonly}"; }      # mounted SRC TARGET [ro]
 said() { grep -Fq -- "$1" <<< "$output"; }
 conf() { local f=$1; shift; mkdir -p "$CONF"; printf '%s\n' "$@" > "$CONF/$f"; }   # conf FILE LINE...
-store() { printf '%s\n' "$@" > "$scratch/store"; echo '{}' > "$SECRETS_FILE"; }        # store NAME=value...
 seed() { mkdir -p "$CONF"; cp "$repo"/config/agent-launcher/* "$CONF/"; }
 mode() { ls -ld "$1" | cut -c1-10; }
 config_dir() { case $1 in claude) echo .claude ;; pi) echo .pi ;; copilot) echo .copilot ;; esac; }
@@ -154,13 +139,14 @@ test_agent_home() {
 # --- Mounts: agent config, ssh, mount points --------------------------------------------------
 test_agent_config() {
     section "each agent gets its own config directory and the shared skills, not the others'"
-    reset; mkdir -p "$HOME"/{.claude,.pi,.copilot,.agents}
+    reset; mkdir -p "$HOME"/{.claude,.pi,.copilot,.agents,.config/mise}
     local pair agent other
     for pair in $AGENTS; do
         agent=${pair#*:}; launch "${pair%:*}"
         ensure "$agent gets $(config_dir "$agent")" mounted "$HOME/$(config_dir "$agent")" "$A/$(config_dir "$agent")"
         ensure "$agent gets the shared skills" mounted "$HOME/.agents" $A/.agents
         ensure "$agent gets the secrets command" mounted "$secrets_cli" /usr/local/bin/secrets ro
+        ensure "$agent gets the sops store and key read-only, so \`secrets\` works inside" mounted "$HOME/.config/mise" $A/.config/mise ro
         for other in claude pi copilot; do
             [[ $other == "$agent" ]] || refute "$agent does not get $(config_dir "$other")" frag "source=$HOME/$(config_dir "$other"),"
         done
@@ -253,45 +239,6 @@ test_mounts_conf() {
     ensure "... but gets the shared one" mounted "$HOME/.shared" $A/.shared
 }
 
-# --- Secrets ----------------------------------------------------------------------------------
-test_secrets() {
-    section "secrets from the host store reach the agent's environment by name, never as a value"
-    reset; conf secrets.conf GITHUB_TOKEN ABSENT '# a comment'; conf secrets.pi.conf NVIDIA_API_KEY
-    store GITHUB_TOKEN=gh-secret-1 NVIDIA_API_KEY=nv-secret-2 UNLISTED=nope
-    export STUB_PRINT="GITHUB_TOKEN NVIDIA_API_KEY UNLISTED ABSENT"
-    launch ccc
-    ensure "a listed secret is passed by name" opt -e GITHUB_TOKEN
-    check "... and its value reaches the container's environment" "GITHUB_TOKEN=gh-secret-1" "$(grep '^GITHUB_TOKEN=' "$scratch/run-env")"
-    refute "... but no value is on the command line" frag gh-secret-1
-    refute "a secret that is not listed is not passed" opt -e UNLISTED
-    refute "a listed name that is not in the store is skipped" opt -e ABSENT
-    check "... without any output" "" "$output"
-    refute "secrets.pi.conf does not apply to claude" opt -e NVIDIA_API_KEY
-    launch pic
-    ensure "pi gets the shared secret" opt -e GITHUB_TOKEN
-    ensure "... and its own" opt -e NVIDIA_API_KEY
-    check "no temporary file is left behind" "" "$(ls "$TMPDIR")"
-    unset STUB_PRINT
-    STUB_SECRETS_NOISE=1 launch ccc
-    check "a tool installer's chatter from a successful secrets call is hidden" "$STUB_EXIT|" "$status|$output"
-
-    section "no store, no secrets command, or a store that cannot be read"
-    reset; conf secrets.conf GITHUB_TOKEN
-    launch ccc; check "no store: quiet, nothing passed" "$STUB_EXIT|" "$status|$output"; refute "... no -e" opt -e GITHUB_TOKEN
-    store GITHUB_TOKEN=x
-    PATH="$scratch:$scratch/bin:/usr/bin:/bin" launch ccc       # a PATH with no `secrets` on it
-    check "no secrets command: quiet" "$STUB_EXIT|" "$status|$output"
-    PATH="$scratch:$scratch/only-secrets:$scratch/bin:/usr/bin:/bin" launch ccc    # `secrets` but no `sops`
-    check "secrets and jq but no sops: quiet" "$STUB_EXIT|" "$status|$output"
-    refute "... and nothing is passed" opt -e GITHUB_TOKEN
-    STUB_SECRETS_FAIL=1 launch ccc
-    ensure "an unreadable store warns" said "could not read the secrets store"
-    ensure "... with the reason" said "secrets: cannot decrypt"
-    check "... and the launch still goes ahead without secrets" "$STUB_EXIT" "$status"
-    reset; conf secrets.conf 1BAD a-b; store GITHUB_TOKEN=x; launch ccc
-    ensure "an invalid name is reported and ignored" said "ignoring secret name '1BAD'"
-}
-
 # --- The seeded config ----------------------------------------------------------------------
 test_seeded_config() {
     section "the seeded config on a bare machine (no gh, no store): no warning, no error"
@@ -299,29 +246,27 @@ test_seeded_config() {
     local pair
     for pair in $AGENTS; do launch "${pair%:*}"; check "${pair#*:} runs and prints nothing" "$STUB_EXIT|" "$status|$output"; done
 
-    section "the seeded config gives every agent the gh config, the sops store and the token, when they exist"
-    reset; seed; mkdir -p "$HOME/.config/gh" "$HOME/.config/mise"; store GITHUB_TOKEN=gh-secret-1
+    section "the seeded config gives every agent the gh config when it exists"
+    reset; seed; mkdir -p "$HOME/.config/gh"
     for pair in $AGENTS; do
         launch "${pair%:*}"
         ensure "${pair#*:} gets ~/.config/gh" mounted "$HOME/.config/gh" $A/.config/gh
-        ensure "${pair#*:} gets the sops store read-only, so \`secrets\` works inside" mounted "$HOME/.config/mise" $A/.config/mise ro
-        ensure "${pair#*:} gets GITHUB_TOKEN" opt -e GITHUB_TOKEN
         check "${pair#*:} prints nothing" "" "$output"
     done
 
-    section "setup-dotfiles seeds every file once and never overwrites"
+    section "setup-dotfiles seeds mounts.conf once and never overwrites it"
     reset
     seed_step() ( export MISE_PROJECT_ROOT=$repo; source "$repo/lib/utils.sh"; source "$repo/lib/dotfiles.sh"; setup_agent_launcher ) >/dev/null 2>&1
     seed_step
-    ensure "mounts.conf, secrets.conf and secrets.pi.conf are created" test -f "$CONF/mounts.conf" -a -f "$CONF/secrets.conf" -a -f "$CONF/secrets.pi.conf"
-    echo "# my edit" > "$CONF/secrets.conf"; seed_step
-    check "an edited file is kept" "# my edit" "$(cat "$CONF/secrets.conf")"
+    ensure "mounts.conf is created" test -f "$CONF/mounts.conf"
+    echo "# my edit" > "$CONF/mounts.conf"; seed_step
+    check "an edited file is kept" "# my edit" "$(cat "$CONF/mounts.conf")"
 }
 
 main() {
     local t
     for t in test_dispatch test_image_build test_refusals test_agent_home test_agent_config test_mount_points \
-             test_ssh test_mounts_conf test_secrets test_seeded_config; do "$t"; done
+             test_ssh test_mounts_conf test_seeded_config; do "$t"; done
     printf '\n%s passed, %s failed\n' "$passed" "$failed"
     [[ $failed -eq 0 ]]
 }

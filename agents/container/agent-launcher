@@ -86,8 +86,10 @@ list_file() {
 }
 
 # Agent config from the host, writable both ways (a skill edited on either side is live on
-# the other), known hosts, the `secrets` command, then your mounts.conf and mounts.<agent>.conf.
-specs=("?$HOME/.agents" "?$HOME/.ssh/known_hosts:ro" "?$secrets_cli:/usr/local/bin/secrets:ro")
+# the other); known hosts; the `secrets` command and its sops store and age key, read-only, so
+# `secrets` works inside (this lets the container decrypt the store); then your mounts.conf and
+# mounts.<agent>.conf.
+specs=("?$HOME/.agents" "?$HOME/.ssh/known_hosts:ro" "?$secrets_cli:/usr/local/bin/secrets:ro" "?$HOME/.config/mise:ro")
 case $agent in
     claude)  specs+=("?$HOME/.claude") ;;
     pi)      specs+=("?$HOME/.pi") ;;
@@ -104,31 +106,6 @@ if [[ $(uname -s) == Darwin ]]; then
     [[ -z ${SSH_AUTH_SOCK:-} ]] || flags+=(--group-add 0 --mount "type=bind,source=$sock,target=$sock" -e "SSH_AUTH_SOCK=$sock")
 elif [[ -S ${SSH_AUTH_SOCK:-} && $SSH_AUTH_SOCK != *,* ]]; then
     flags+=(--mount "type=bind,source=$SSH_AUTH_SOCK,target=/run/ssh-agent.sock" -e SSH_AUTH_SOCK=/run/ssh-agent.sock)
-fi
-
-# --- Secrets ------------------------------------------------------------------------------
-# Secrets stay on the host. The names in secrets.conf and secrets.<agent>.conf are read from
-# the sops store (utility/secrets) and passed to docker by name, so a value never appears on
-# a command line. A name that is not in the store is skipped.
-names=()
-while IFS= read -r line; do
-    if [[ ${line%%[ =]*} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then names+=("${line%%[ =]*}"); else warn "ignoring secret name '$line'."; fi
-done < <(list_file "$conf/secrets.conf"; list_file "$conf/secrets.$agent.conf")
-# Needs the store and the tools `secrets` runs on; without them there is nothing to inject, quietly.
-if (( ${#names[@]} )) && command -v secrets >/dev/null && command -v sops >/dev/null && command -v jq >/dev/null \
-        && [[ -f ${SECRETS_FILE:-$HOME/.config/mise/secrets.json} ]]; then
-    names_file=$(mktemp)
-    printf '%s\n' "${names[@]}" > "$names_file"
-    # Its stderr is shown only when it fails: a first run may print a tool installer's progress.
-    if exports=$(secrets export --file "$names_file" --on-missing keep 2> "$names_file.err"); then
-        eval "$exports"
-        for name in "${names[@]}"; do
-            if [[ -n ${!name+set} ]]; then flags+=(-e "$name"); fi
-        done
-    else
-        warn "could not read the secrets store ($(tail -n 1 "$names_file.err")); starting without secrets."
-    fi
-    rm -f "$names_file" "$names_file.err"
 fi
 
 if [[ ${HERDR_ENV:-} == 1 ]]; then export HERDR_AGENT="$agent"; fi
