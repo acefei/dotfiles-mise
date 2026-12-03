@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Steps of the setup-dotfiles task: the utility scripts, and the git, tmux and vim config.
+# Steps of the setup-dotfiles task: the utility scripts, the launcher mounts file, and the git, tmux and vim config.
 
 setup_utility() {
     install -d "$HOME/.local/bin"
@@ -11,6 +11,13 @@ setup_utility() {
         [[ -e "$cmd" ]] || continue
         link_config "$cmd" "$HOME/.local/bin/$(basename "$cmd")"
     done
+}
+
+# Seed the launchers' shared mounts file once. It is yours to edit, so it is copied, not
+# linked, and an existing file is kept as it is.
+setup_agent_launcher() {
+    install -d "$HOME/.config/agent-launcher"
+    copy_once "$MISE_PROJECT_ROOT/config/agent-launcher/mounts.conf" "$HOME/.config/agent-launcher/mounts.conf"
 }
 
 setup_git() {

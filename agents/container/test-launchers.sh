@@ -389,6 +389,7 @@ test_agent_config_dirs_are_writable() {
     make_host_dir ".claude"
     make_host_dir ".pi"
     make_host_dir ".config/gh"
+    make_host_dir ".copilot"
     make_host_dir ".agents"
 
     launch ccc
@@ -396,13 +397,16 @@ test_agent_config_dirs_are_writable() {
     check_true "claude gets the shared skills directory" run_has_arg "type=bind,source=$HOME/.agents,target=/home/agent/.agents"
     check_false "claude does not get ~/.pi" run_has_fragment "source=$HOME/.pi"
     check_false "claude does not get ~/.config/gh" run_has_fragment "source=$HOME/.config/gh"
+    check_false "claude does not get ~/.copilot" run_has_fragment "source=$HOME/.copilot"
 
     launch pic
+    check_false "pi does not get ~/.copilot" run_has_fragment "source=$HOME/.copilot"
     check_true "pi gets ~/.pi" run_has_arg "type=bind,source=$HOME/.pi,target=/home/agent/.pi"
     check_false "pi does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
 
     launch cpc
-    check_true "copilot gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+    check_true "copilot gets ~/.copilot" run_has_arg "type=bind,source=$HOME/.copilot,target=/home/agent/.copilot"
+    check_false "copilot does not get ~/.config/gh by default either" run_has_fragment "source=$HOME/.config/gh"
     check_false "copilot does not get ~/.claude" run_has_fragment "source=$HOME/.claude"
 }
 
@@ -423,6 +427,7 @@ test_mount_points_are_created_by_the_launcher() {
     reset_home
     make_host_dir ".config/gh"
     make_host_dir ".claude"
+    write_mounts_conf '$HOME/.config/gh'
     launch cpc
     check_true "~/.config/gh mount point exists in the agent home" test -d "$HOME/.local/share/agent-home/copilot/.config/gh"
     check_true "its parent ~/.config is writable by you" test -w "$HOME/.local/share/agent-home/copilot/.config"
@@ -560,6 +565,57 @@ test_mounts_conf_must_be_a_regular_file() {
     check_true "says it was ignored" output_mentions "it must be a regular file you own"
 }
 
+# The GitHub CLI login is for every agent that clones code, so it is a shared mounts.conf
+# entry rather than something built in for one CLI.
+test_gh_config_is_shared_through_mounts_conf() {
+    section "~/.config/gh is mounted for every agent once mounts.conf lists it"
+    reset_home
+    make_host_dir ".config/gh"
+    write_mounts_conf '$HOME/.config/gh'
+    local agent
+    for agent in ccc pic cpc; do
+        launch "$agent"
+        check_true "$agent gets ~/.config/gh at /home/agent/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+    done
+
+    section "without a mounts.conf entry no agent gets ~/.config/gh"
+    rm -f "$HOME/.config/agent-launcher/mounts.conf"
+    for agent in ccc pic cpc; do
+        launch "$agent"
+        check_false "$agent does not get ~/.config/gh" run_has_fragment "source=$HOME/.config/gh"
+    done
+}
+
+# The file the repo seeds must do what it says: with it in place, every agent gets the
+# gh config and nothing is reported.
+test_seeded_mounts_conf_gives_gh_to_every_agent() {
+    section "the seeded mounts.conf mounts ~/.config/gh for every agent, quietly"
+    reset_home
+    make_host_dir ".config/gh"
+    mkdir -p "$HOME/.config/agent-launcher"
+    cp "$launcher_dir/../../config/agent-launcher/mounts.conf" "$HOME/.config/agent-launcher/mounts.conf"
+    local agent
+    for agent in ccc pic cpc; do
+        launch "$agent"
+        check_true "$agent gets ~/.config/gh" run_has_arg "type=bind,source=$HOME/.config/gh,target=/home/agent/.config/gh"
+        check "$agent prints nothing" "" "$output"
+    done
+}
+
+# setup-dotfiles copies the file once and never overwrites an edited one.
+test_setup_seeds_mounts_conf_once() {
+    section "setup_agent_launcher seeds mounts.conf once"
+    reset_home
+    local repo="$launcher_dir/../.."
+    local dest="$HOME/.config/agent-launcher/mounts.conf"
+    ( export MISE_PROJECT_ROOT="$repo"; source "$repo/lib/utils.sh"; source "$repo/lib/dotfiles.sh"; setup_agent_launcher ) >/dev/null 2>&1
+    check_true "the file is created" test -f "$dest"
+    check_true "it lists the gh config" grep -Fxq '$HOME/.config/gh' "$dest"
+    echo "# my own edit" > "$dest"
+    ( export MISE_PROJECT_ROOT="$repo"; source "$repo/lib/utils.sh"; source "$repo/lib/dotfiles.sh"; setup_agent_launcher ) >/dev/null 2>&1
+    check "an edited file is kept" "# my own edit" "$(cat "$dest")"
+}
+
 # mounts.<agent>.conf adds mounts for one agent only, so a credential for one CLI is not
 # handed to the others.
 test_per_agent_mounts_file() {
@@ -608,6 +664,9 @@ main() {
     test_mounts_conf_expands_home_and_tilde
     test_mounts_conf_reports_what_it_skips
     test_mounts_conf_must_be_a_regular_file
+    test_gh_config_is_shared_through_mounts_conf
+    test_seeded_mounts_conf_gives_gh_to_every_agent
+    test_setup_seeds_mounts_conf_once
     test_per_agent_mounts_file
 
     echo

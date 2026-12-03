@@ -110,7 +110,7 @@ add_host_mount() {
 case $agent in
     claude)   add_host_mount "$HOME/.claude"     "$CONTAINER_HOME/.claude"     || true ;;
     pi)       add_host_mount "$HOME/.pi"         "$CONTAINER_HOME/.pi"         || true ;;
-    copilot)  add_host_mount "$HOME/.config/gh"  "$CONTAINER_HOME/.config/gh"  || true ;;
+    copilot)  add_host_mount "$HOME/.copilot"    "$CONTAINER_HOME/.copilot"    || true ;;
 esac
 # Skills shared by Claude and Pi.
 add_host_mount "$HOME/.agents" "$CONTAINER_HOME/.agents" || true
