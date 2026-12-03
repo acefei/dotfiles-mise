@@ -6,7 +6,7 @@ until the recipe changes. Arguments go straight to the CLI. Inside Herdr the lau
 host Docker client with the agent kind; no Herdr socket is mounted.
 
 The launcher is the entry point for everything an agent needs from the host: its config, your
-ssh-agent, common tool config such as `gh`, and the `secrets` command. It starts without
+ssh-agent and common tool config such as `gh`. It starts without
 warnings or errors on a machine that has none of those.
 
 ## Install
@@ -33,8 +33,6 @@ see everything in it.
 | `~/.claude`, `~/.pi`, `~/.copilot` | same name under `/home/agent`, read-write | `ccc`, `pic`, `cpc` |
 | `~/.agents` (shared skills) | `/home/agent/.agents`, read-write | all |
 | `~/.ssh/known_hosts` | `/home/agent/.ssh/known_hosts`, read-only | all |
-| `utility/secrets` (this repo) | `/usr/local/bin/secrets`, read-only; the image has `sops` and `jq` | all |
-| `~/.config/mise` (sops store and age key) | same path under `/home/agent`, read-only | all |
 | your ssh-agent socket | forwarded (below) | all |
 
 Writable config means an edit on either side is live on the other. It also means code in the
@@ -74,12 +72,9 @@ you own is ignored. A malformed entry (relative path, comma, bad target) is repo
 
 ## Secrets
 
-`secrets` works inside the container as it does on the host (`secrets get NAME`,
-`secrets exec -- cmd`; see [docs/secrets.md](../../docs/secrets.md)): the launcher mounts the
-command and your sops store and age key, read-only, and the image has `sops` and `jq`. Nothing
-is mounted if you have no store. **This lets anything in the container decrypt your whole
-store**: read-only stops rewriting the key, not reading it. To keep the key on the host, remove
-`"$HOME/.config/mise:ro"` from `specs` in `agent-launcher`.
+Your secrets store (`utility/secrets`, the sops store and the age key) stays on the host and is
+not mounted. To use a secret, run `secrets` on the host, over ssh if needed; the forwarded
+ssh-agent lets the agent reach hosts your keys allow.
 
 ## Tests
 

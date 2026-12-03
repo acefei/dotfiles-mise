@@ -44,7 +44,6 @@ export PATH="$scratch:$scratch/bin:$PATH"
 unset HERDR_AGENT HERDR_ENV SSH_AUTH_SOCK
 cd "$scratch/project" || exit 1
 A=/home/agent
-secrets_cli=$(cd "$repo" && pwd -P)/utility/secrets
 CONF=$HOME/.config/agent-launcher
 
 # --- Helpers ------------------------------------------------------------------------------
@@ -139,14 +138,14 @@ test_agent_home() {
 # --- Mounts: agent config, ssh, mount points --------------------------------------------------
 test_agent_config() {
     section "each agent gets its own config directory and the shared skills, not the others'"
-    reset; mkdir -p "$HOME"/{.claude,.pi,.copilot,.agents,.config/mise}
+    reset; mkdir -p "$HOME"/{.claude,.pi,.copilot,.agents,.config/mise} && touch "$HOME/.config/mise/secrets.json"
     local pair agent other
     for pair in $AGENTS; do
         agent=${pair#*:}; launch "${pair%:*}"
         ensure "$agent gets $(config_dir "$agent")" mounted "$HOME/$(config_dir "$agent")" "$A/$(config_dir "$agent")"
         ensure "$agent gets the shared skills" mounted "$HOME/.agents" $A/.agents
-        ensure "$agent gets the secrets command" mounted "$secrets_cli" /usr/local/bin/secrets ro
-        ensure "$agent gets the sops store and key read-only, so \`secrets\` works inside" mounted "$HOME/.config/mise" $A/.config/mise ro
+        refute "$agent does not get the secrets store or key" frag .config/mise
+        refute "$agent does not get the secrets command" frag /usr/local/bin/secrets
         for other in claude pi copilot; do
             [[ $other == "$agent" ]] || refute "$agent does not get $(config_dir "$other")" frag "source=$HOME/$(config_dir "$other"),"
         done

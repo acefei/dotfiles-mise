@@ -11,7 +11,6 @@ case ${0##*/} in
 esac
 dir=$(dirname "$(realpath "$(command -v "$0" || echo "$0")")")
 conf="$HOME/.config/agent-launcher"
-secrets_cli=$(cd "$dir/../.." && pwd -P)/utility/secrets
 HOME_IN=/home/agent
 
 warn() { echo "agent-launcher: $*" >&2; }
@@ -84,10 +83,8 @@ list_file() {
 }
 
 # Agent config from the host, writable both ways (a skill edited on either side is live on
-# the other); known hosts; the `secrets` command and its sops store and age key, read-only, so
-# `secrets` works inside (this lets the container decrypt the store); then your mounts.conf and
-# mounts.<agent>.conf.
-specs=("$HOME/.agents" "$HOME/.ssh/known_hosts:ro" "$secrets_cli:/usr/local/bin/secrets:ro" "$HOME/.config/mise:ro")
+# the other); known hosts; then your mounts.conf and mounts.<agent>.conf.
+specs=("$HOME/.agents" "$HOME/.ssh/known_hosts:ro")
 case $agent in
     claude)  specs+=("$HOME/.claude") ;;
     pi)      specs+=("$HOME/.pi") ;;
