@@ -86,10 +86,14 @@ list_file() {
 # the other); known hosts; then your mounts.conf and mounts.<agent>.conf.
 specs=("$HOME/.agents" "$HOME/.ssh/known_hosts:ro")
 case $agent in
-    claude)  specs+=("$HOME/.claude") ;;
-    pi)      specs+=("$HOME/.pi") ;;
-    copilot) specs+=("$HOME/.copilot") ;;
+    claude)  config="$HOME/.claude" ;;
+    pi)      config="$HOME/.pi" ;;
+    copilot) config="$HOME/.copilot" ;;
 esac
+specs+=("$config")
+# Tools write absolute host paths into the agent's config (a hook such as
+# "$HOME/.claude/hooks/x.sh"), so the config is also mounted at its host path.
+if [[ $HOME != "$HOME_IN" ]]; then specs+=("$config:$config"); fi
 while IFS= read -r line; do specs+=("$line"); done < <(list_file "$conf/mounts.conf"; list_file "$conf/mounts.$agent.conf")
 for spec in "${specs[@]}"; do add_mount "$spec"; done
 
