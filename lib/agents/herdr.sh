@@ -19,9 +19,12 @@ setup_herdr() {
     copy_once "$repo_config" "$herdr_config" || return 1
     herdr config check </dev/null || return 1
 
-    install -d "$HOME/.pi/agent/extensions" "$HOME/.claude" || return 1
+    # Pi only. Herdr shows every agent's state on its own; its Claude Code integration only adds a
+    # SessionStart hook that reports the session so a pane can resume it after a restart. Run
+    # `herdr integration install claude` yourself if you want that.
+    install -d "$HOME/.pi/agent/extensions" || return 1
     local agent failed=""
-    for agent in pi claude; do
+    for agent in pi; do
         if command -v "$agent" &>/dev/null; then
             echo "Connecting Herdr to $agent"
             herdr integration install "$agent" </dev/null || failed="$failed $agent"
