@@ -75,7 +75,8 @@ Instead the launcher forwards your running ssh-agent, and the agent can use your
 (`git` over SSH, `ssh`) without seeing them:
 
 - Linux: the socket in `$SSH_AUTH_SOCK` is mounted at `/run/ssh-agent.sock`.
-- macOS: the Docker Desktop agent socket `/run/host-services/ssh-auth.sock` is mounted.
+- macOS: the Docker Desktop agent socket `/run/host-services/ssh-auth.sock` is mounted. It is owned by root
+  inside Docker's VM, so the container user also gets group 0 to connect to it. It still runs as you.
 
 With no agent running, nothing is forwarded; start one and add a key (`ssh-add`).
 If `~/.ssh/known_hosts` exists it is mounted read-only so known hosts are not asked
