@@ -1,132 +1,83 @@
 # Container launchers
 
-Run `pic` (Pi), `cpc` (GitHub Copilot CLI), or `ccc` (Claude Code) from a
-project directory as your regular user. The first launch builds the shared Docker
-image; subsequent launches reuse it until the recipe changes. Arguments go
-directly to the selected CLI. The launcher handles setup itself.
+Run `pic` (Pi), `cpc` (GitHub Copilot CLI) or `ccc` (Claude Code) from a project directory as
+your regular user. The first launch builds the shared Docker image; later launches reuse it
+until the recipe changes. Arguments go straight to the CLI. Inside Herdr the launcher marks the
+host Docker client with the agent kind; no Herdr socket is mounted.
+
+The launcher is the entry point for everything an agent needs from the host: its config, your
+ssh-agent and common tool config such as `gh`. It starts without
+warnings or errors on a machine that has none of those.
 
 ## Install
 
-Docker must be installed first. On Linux, `mise run setup-system` installs it
-(it uses `sudo`, shows what the Docker install script will run and asks first); on macOS install Docker Desktop or OrbStack.
+Install Docker first: on Linux `mise run setup-system` (uses `sudo`, shows what it will run and
+asks first); on macOS Docker Desktop or OrbStack. `mise run setup-dotfiles` links `pic`, `cpc`
+and `ccc` into `~/.local/bin` (all symlinks to `agent-launcher`, which resolves its own
+location) and seeds the config files below once. Run `type -a ccc` to check that no older `ccc`
+comes first.
 
-`mise run setup-dotfiles` links every script in `utility/` into `~/.local/bin`,
-including `pic`, `cpc` and `ccc`. Each is a symlink to `agent-launcher`, which
-resolves its own location, so nothing else needs installing or adding to `PATH`.
-Run `type -a ccc` to check that no older `ccc` comes first.
+The image uses a digest-pinned Node LTS base. Pi is installed with `--ignore-scripts`, as its
+[upstream instructions](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent)
+recommend; that skips npm lifecycle scripts for Pi and its dependencies only.
 
-The image uses a digest-pinned Node LTS base. Pi is installed with
-`--ignore-scripts` as recommended by its [upstream installation instructions](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent);
-this skips npm lifecycle scripts for Pi and its dependencies, not for the other CLIs.
+## What the container gets
 
-The current directory is writable at `/workspace`.
+The project directory is writable at `/workspace`. Run the agent from a project directory: the
+launcher refuses your home directory, or a directory that contains it, because the agent would
+see everything in it.
 
-The three names are symlinks to one script. Inside Herdr, it marks the host
-Docker client with the selected agent kind; no Herdr socket is mounted.
+| Host | In the container | For |
+|------|------------------|-----|
+| `~/.local/share/agent-home/<agent>` | `/home/agent` (mode `0700`; holds the agent's logins) | each agent |
+| `~/.claude`, `~/.pi`, `~/.copilot` | same name under `/home/agent`, read-write | `ccc`, `pic`, `cpc` |
+| `~/.agents` (shared skills) | `/home/agent/.agents`, read-write | all |
+| `~/.ssh/known_hosts` | `/home/agent/.ssh/known_hosts`, read-only | all |
+| your ssh-agent socket | forwarded (below) | all |
 
-## Mounts
+Writable config means an edit on either side is live on the other. It also means code in the
+container can change those files, and some run on the host later (for example hooks in
+`~/.claude/settings.json`). Mount only what you accept an agent writing to. A mount is added
+only when the host path exists. Mount points are created inside the agent home as you, so
+nothing there is owned by root.
 
-The container works on the same files as your host, so an edit on either side is
-visible to the other immediately. Only the paths below are shared, and your SSH keys
-are not among them.
+SSH keys are never mounted. The launcher forwards your ssh-agent, so the agent can use the keys
+without reading them: on Linux the socket in `$SSH_AUTH_SOCK`, on macOS Docker Desktop's agent
+socket (its user is given group 0 to reach that root-owned socket). With no agent running,
+nothing is forwarded.
 
-Run the agent from a project directory. The launcher refuses to start in your home
-directory, or in a directory that contains it, because the agent would then see
-everything in it, including the credentials that are deliberately not mounted.
+On macOS, `gh` and the native CLIs keep logins in the Keychain, which a container cannot read.
+Pass a token as a secret (below) or sign in once from inside the container.
 
-### Agent home
+## Mounting more: `mounts.conf`
 
-Each agent's container home is a real directory under `$HOME`, created on first
-launch with mode `0700` because it holds that CLI's login:
-
-```
-~/.local/share/agent-home/claude/    <- ccc's /home/agent
-~/.local/share/agent-home/pi/        <- pic's /home/agent
-~/.local/share/agent-home/copilot/   <- cpc's /home/agent
-```
-
-It is a normal directory, so you can list, copy or delete it, and a plain
-`docker system prune` leaves it alone. Deleting it clears that CLI's saved login and
-session data. The launcher creates the mount points inside it as you, so nothing in it
-is owned by root.
-
-### Host config, mounted read-write
-
-| Host path | Mounted at | Used by |
-|-----------|------------|---------|
-| `~/.agents` | `/home/agent/.agents` | all agents (shared skills) |
-| `~/.claude` | `/home/agent/.claude` | `ccc` |
-| `~/.pi` | `/home/agent/.pi` | `pic` |
-| `~/.copilot` | `/home/agent/.copilot` | `cpc` |
-
-Because these are writable binds, a skill edited on the host is live in the
-container at the next command, and what the agent writes (tokens, session state,
-skill data) lands back on the host. There is one state, not a container copy.
-
-That also means code running in the container can change these files, and some of
-them run on the host later (for example hooks in `~/.claude/settings.json`), and
-a login such as `~/.config/gh` is a token. Mount only what you accept an agent writing to.
-A mount is added only when the host path exists.
-
-On macOS, `gh` and the native CLIs keep their logins in the Keychain, which a container cannot
-read, so a login made on the Mac is not visible inside the container. Sign in once from inside
-(`/login` in `cpc`); on Linux the container has no Keychain, so Copilot CLI then stores the
-login in the mounted `~/.copilot`, which means it lives in a file on the host.
-
-### SSH
-
-`~/.ssh` is never mounted, so a private key cannot be read or copied by the agent.
-Instead the launcher forwards your running ssh-agent, and the agent can use your keys
-(`git` over SSH, `ssh`) without seeing them:
-
-- Linux: the socket in `$SSH_AUTH_SOCK` is mounted at `/run/ssh-agent.sock`.
-- macOS: the Docker Desktop agent socket `/run/host-services/ssh-auth.sock` is mounted. It is owned by root
-  inside Docker's VM, so the container user also gets group 0 to connect to it. It still runs as you.
-
-With no agent running, nothing is forwarded; start one and add a key (`ssh-add`).
-If `~/.ssh/known_hosts` exists it is mounted read-only so known hosts are not asked
-about again.
-
-### Mounting more paths
-
-`mise run setup-dotfiles` creates `~/.config/agent-launcher/mounts.conf` once, with the
-`~/.config/gh` entry, and never overwrites it. Add one path per line to that file. Entries are
-writable unless you add `:ro`.
+`~/.config/agent-launcher/mounts.conf` adds mounts for every agent, and `mounts.<agent>.conf`
+(`mounts.claude.conf`, `mounts.pi.conf`, `mounts.copilot.conf`) for one. One mount per line:
 
 ```
-# GitHub CLI login, so every agent can clone and push code
-$HOME/.config/gh
-
-# Cloud and container credentials
-$HOME/.kube
-$HOME/.azure
-$HOME/.aws:/opt/aws
-$HOME/.docker/config.json
-
-# Read-only caches
-$HOME/.cache/pip:ro
+host-path[:container-path][:ro]
 ```
 
-| Syntax | Result |
-|--------|--------|
-| `path` | writable, at the same place under `/home/agent` (`$HOME/.kube` becomes `/home/agent/.kube`); a path outside your home keeps its own path |
-| `path:target` | writable, mounted at `target` |
-| `path:ro` | read-only, same place as above |
-| `path:target:ro` | read-only, mounted at `target` |
+| Entry | Result |
+|-------|--------|
+| `$HOME/.kube` | read-write, at `/home/agent/.kube` (a path outside your home keeps its path) |
+| `$HOME/.cache/pip:ro` | read-only |
+| `$HOME/.aws:/opt/aws` | read-write at a path you choose |
+| `$HOME/.config/gh` | a path that does not exist is skipped silently, so one list fits every machine |
 
-Blank lines and lines starting with `#` are ignored. A leading `~`, `$HOME` and
-`${HOME}` are expanded. Paths must be absolute and must not contain a comma. The file
-must be a regular file you own. An entry that is skipped (path not found, relative
-path, comma, bad target) is reported on stderr each time you launch.
+`~`, `$HOME` and `${HOME}` expand; blank lines and `#` comments (also after an entry) are
+ignored. Paths must be absolute and must not contain a comma. A file that is not a regular file
+you own is ignored. A malformed entry (relative path, comma, bad target) is reported on stderr; a path that does not exist is skipped silently.
+`mise run setup-dotfiles` seeds `mounts.conf` once, with the `~/.config/gh` entry.
 
-To give a credential to one CLI only, put it in `mounts.<agent>.conf` next to it
-(`mounts.claude.conf`, `mounts.pi.conf`, `mounts.copilot.conf`). It has the same
-syntax and is read after `mounts.conf`, for that agent only.
+## Secrets
+
+Your secrets store (`utility/secrets`, the sops store and the age key) stays on the host and is
+not mounted. To use a secret, run `secrets` on the host, over ssh if needed; the forwarded
+ssh-agent lets the agent reach hosts your keys allow.
 
 ## Tests
 
 `bash agents/container/test-launchers.sh` replaces Docker with a stub, so it runs
-offline and builds nothing. The launcher workflow runs it on pull requests that
-change the bundle. After building the image locally, `pic --version`,
-`cpc --version` and `ccc --version` exercise the installed binaries without
-sending a prompt.
+offline and builds nothing. After building the image, `pic --version`, `cpc --version` and
+`ccc --version` exercise the installed binaries without sending a prompt.
