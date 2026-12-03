@@ -57,7 +57,7 @@ Pass a token as a secret (below) or sign in once from inside the container.
 (`mounts.claude.conf`, `mounts.pi.conf`, `mounts.copilot.conf`) for one. One mount per line:
 
 ```
-[?]host-path[:container-path][:ro]
+host-path[:container-path][:ro]
 ```
 
 | Entry | Result |
@@ -65,12 +65,12 @@ Pass a token as a secret (below) or sign in once from inside the container.
 | `$HOME/.kube` | read-write, at `/home/agent/.kube` (a path outside your home keeps its path) |
 | `$HOME/.cache/pip:ro` | read-only |
 | `$HOME/.aws:/opt/aws` | read-write at a path you choose |
-| `?$HOME/.config/gh` | optional: no warning when the path is missing |
+| `$HOME/.config/gh` | a path that does not exist is skipped silently, so one list fits every machine |
 
 `~`, `$HOME` and `${HOME}` expand; blank lines and `#` comments (also after an entry) are
 ignored. Paths must be absolute and must not contain a comma. A file that is not a regular file
-you own is ignored. Anything skipped, other than a missing optional path, is reported on stderr.
-`mise run setup-dotfiles` seeds `mounts.conf` once, with the optional `~/.config/gh` entry.
+you own is ignored. A malformed entry (relative path, comma, bad target) is reported on stderr; a path that does not exist is skipped silently.
+`mise run setup-dotfiles` seeds `mounts.conf` once, with the `~/.config/gh` entry.
 
 ## Secrets
 
@@ -79,7 +79,7 @@ you own is ignored. Anything skipped, other than a missing optional path, is rep
 command and your sops store and age key, read-only, and the image has `sops` and `jq`. Nothing
 is mounted if you have no store. **This lets anything in the container decrypt your whole
 store**: read-only stops rewriting the key, not reading it. To keep the key on the host, remove
-`"?$HOME/.config/mise:ro"` from `specs` in `agent-launcher`.
+`"$HOME/.config/mise:ro"` from `specs` in `agent-launcher`.
 
 ## Tests
 

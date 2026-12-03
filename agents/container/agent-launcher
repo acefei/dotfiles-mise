@@ -46,16 +46,15 @@ flags=(--rm --init -i -w /workspace -v "$workspace:/workspace"
 if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
 
 # --- Mounts -------------------------------------------------------------------------------
-# One entry per mount: [?]host-path[:container-path][:ro|:rw]. A leading ? makes it optional
-# (no warning when the path is missing). Without a container path, a path under your home
-# appears under /home/agent, and any other path keeps its own path.
+# One entry per mount: host-path[:container-path][:ro|:rw]. A path that does not exist is
+# skipped silently, so one list works on every machine. Without a container path, a path under
+# your home appears under /home/agent, and any other path keeps its own path.
 add_mount() {
-    local spec=$1 optional=0 src tgt perms rel
-    if [[ $spec == '?'* ]]; then optional=1; spec=${spec#\?}; fi
+    local spec=$1 src tgt perms rel
     IFS=: read -r src tgt perms <<< "$spec"
     if [[ $tgt == ro || $tgt == rw ]]; then perms=$tgt; tgt=; fi
     [[ $src == /* ]] || { warn "skipping '$spec': the host path must be absolute."; return; }
-    [[ -e $src ]] || { (( optional )) || warn "skipping $src: not found."; return; }
+    [[ -e $src ]] || return 0
     if [[ -z $tgt ]]; then tgt=${src/#"$HOME"\//$HOME_IN/}; fi
     [[ $tgt == /* ]] || { warn "skipping '$spec': the container path must be absolute."; return; }
     [[ $src != *,* && $tgt != *,* ]] || { warn "skipping $src: a comma in a mount path is not supported."; return; }
@@ -80,7 +79,6 @@ list_file() {
         line=${line//\$\{HOME\}/$HOME}
         line=${line//\$HOME/$HOME}
         line=${line/#\~/$HOME}
-        line=${line/#\?\~/?$HOME}
         [[ -z $line ]] || echo "$line"
     done < "$1"
 }
@@ -89,11 +87,11 @@ list_file() {
 # the other); known hosts; the `secrets` command and its sops store and age key, read-only, so
 # `secrets` works inside (this lets the container decrypt the store); then your mounts.conf and
 # mounts.<agent>.conf.
-specs=("?$HOME/.agents" "?$HOME/.ssh/known_hosts:ro" "?$secrets_cli:/usr/local/bin/secrets:ro" "?$HOME/.config/mise:ro")
+specs=("$HOME/.agents" "$HOME/.ssh/known_hosts:ro" "$secrets_cli:/usr/local/bin/secrets:ro" "$HOME/.config/mise:ro")
 case $agent in
-    claude)  specs+=("?$HOME/.claude") ;;
-    pi)      specs+=("?$HOME/.pi") ;;
-    copilot) specs+=("?$HOME/.copilot") ;;
+    claude)  specs+=("$HOME/.claude") ;;
+    pi)      specs+=("$HOME/.pi") ;;
+    copilot) specs+=("$HOME/.copilot") ;;
 esac
 while IFS= read -r line; do specs+=("$line"); done < <(list_file "$conf/mounts.conf"; list_file "$conf/mounts.$agent.conf")
 for spec in "${specs[@]}"; do add_mount "$spec"; done

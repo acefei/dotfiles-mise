@@ -208,21 +208,21 @@ test_mounts_conf() {
     section "mounts.conf entries"
     reset; mkdir -p "$HOME"/{.kube,.cache,.azure,.aws,.shared} "$scratch/data"
     conf mounts.conf '# a comment' '' '   ' '$HOME/.kube   # an inline comment' '$HOME/.cache:ro' \
-        '${HOME}/.azure:/opt/azure:ro' '~/.aws:/opt/aws' "$scratch/data" '?$HOME/.optional'
+        '${HOME}/.azure:/opt/azure:ro' '~/.aws:/opt/aws' "$scratch/data" "$scratch/gone"
     launch ccc
     ensure "a path in your home lands under /home/agent, writable" mounted "$HOME/.kube" $A/.kube
     ensure ":ro makes it read-only" mounted "$HOME/.cache" $A/.cache ro
     ensure "\${HOME}, a custom target and :ro" mounted "$HOME/.azure" /opt/azure ro
     ensure "~ expands; a custom target, writable" mounted "$HOME/.aws" /opt/aws
     ensure "a path outside your home keeps its path" mounted "$scratch/data" "$scratch/data"
-    check "comments, blanks and a missing optional entry print nothing" "" "$output"
+    check "comments, blanks and a path that does not exist print nothing" "" "$output"
 
-    section "what mounts.conf reports and skips"
+    section "what mounts.conf reports: a malformed entry, never a missing path"
     reset; mkdir -p "$HOME/with,comma" "$HOME/data"
     conf mounts.conf "$scratch/not-there" relative/path "$HOME/with,comma" "$HOME/data:relative-target"
     launch ccc
     check "the launch still goes ahead" "$STUB_EXIT" "$status"
-    ensure "a missing path is reported" said "skipping $scratch/not-there: not found"
+    refute "a path that does not exist is skipped silently" said "not-there"
     ensure "a relative host path is reported" said "the host path must be absolute"
     ensure "a comma in a path is reported" said "a comma in a mount path is not supported"
     ensure "a relative container path is reported" said "the container path must be absolute"
