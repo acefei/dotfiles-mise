@@ -97,8 +97,8 @@ To add a model that NVIDIA serves:
 `pi-lens` uses the one on the PATH.
 
 `pi-lens` looks for `ruff.toml`, `.shellcheckrc` and `.editorconfig` from the edited file up to and
-including `$HOME`, and uses its own rules only when it finds none. The Pi step therefore links three
-files from `agents/pi/lint/` into your home folder, and they apply to every project under it that
+including `$HOME`, and uses its own rules only when it finds none. The Pi step therefore copies three
+files from `agents/pi/lint/` into your home folder once (a file of that name is kept), and they apply to every project under it that
 has no file of its own:
 
 | Home file | From | Rules |

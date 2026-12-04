@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Link or include the git, tmux and vim config and the utility scripts, install the tmux and vim plugins"
+#MISE description="Link or include the git, tmux and vim config and the utility scripts (including the ccc, cpc and pic agent commands), install the tmux and vim plugins"
 set -uo pipefail
 source "$MISE_PROJECT_ROOT/lib/utils.sh"
 source "$MISE_PROJECT_ROOT/lib/dotfiles.sh"

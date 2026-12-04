@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Pi, with your secrets in its environment and nowhere else.
+exec secrets exec -- pi "$@"

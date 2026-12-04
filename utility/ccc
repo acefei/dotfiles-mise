@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Claude Code with secrets in env only; add custom settings when both files exist.
+d=$HOME/.claude
+[[ -f $d/settings.json && -f $d/settings-custom.json ]] && set -- --settings "$d/settings-custom.json" "$@"
+exec secrets exec -- claude "$@"

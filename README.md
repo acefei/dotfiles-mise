@@ -43,10 +43,11 @@ dotfiles/
 │   └── vim/                     # vimrc, plug_installer
 ├── agents/
 │   ├── claude/                  # settings.json, CLAUDE.md
+│   ├── copilot/                 # settings.json
 │   ├── pi/                      # settings.json, models.json, pi-fff.json, lint/ (ruff, shellcheck, editorconfig)
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
 ├── utility/                     # Scripts symlinked to ~/.local/bin
-├── templates/                   # Cloud-init and Docker starter files
+├── templates/                   # Cloud-init and project starter files
 ├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
 └── .mise/tasks/                 # One executable script per setup-* task
 ```
@@ -66,7 +67,9 @@ secrets exec -- claude        # only that process sees the values
 ```
 
 `secrets exec` reads the store directly, so nothing is injected into your shell just by entering a
-directory. Export, import and the full reference: [docs/secrets.md](docs/secrets.md).
+directory. `ccc`, `cpc` and `pic` start Claude Code, Copilot CLI and Pi natively this way
+([docs/agent-commands.md](docs/agent-commands.md)). Export, import and the full reference:
+[docs/secrets.md](docs/secrets.md).
 
 ## Philosophy
 
@@ -96,13 +99,14 @@ reports each step that failed:
 | Step | Source | What it does |
 | --- | --- | --- |
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
-| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings, links `CLAUDE.md`, registers the marketplace, installs the plugins |
-| Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings and `models.json`, links the lint files, installs the extensions, tests the models |
-| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Claude Code and Pi |
+| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once, registers the marketplace, installs the plugins |
+| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once: YOLO by default, Copilot Fusion |
+| Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings, `models.json` and the lint files once, installs the extensions, tests the models |
+| Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then removes the duplicates it can prove redundant and reports the rest |
 
-A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
-Claude Code, Pi or Herdr fails the task. Change what gets installed by editing the
+Every agent config is copied once: when a file of that name exists, the step keeps it. A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
+Claude Code, Copilot CLI, Pi or Herdr fails the task. Change what gets installed by editing the
 lists at the top of the matching file: `CLAUDE_MARKETPLACES` and `CLAUDE_PLUGINS`, `PI_PACKAGES`,
 `SKILL_SETS`. The task depends on `setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
 
@@ -110,7 +114,9 @@ Details for each agent:
 
 | Doc | Covers |
 | --- | --- |
-| [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` |
+| [docs/agent-commands.md](docs/agent-commands.md) | Native `ccc`, `cpc` and `pic`, secrets and setup checks |
+| [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` and machine-local custom settings |
+| [docs/copilot-cli.md](docs/copilot-cli.md) | The settings seed: YOLO, Copilot Fusion and its tier |
 | [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
 | [docs/skills.md](docs/skills.md) | Standalone skills and the duplicate-skill audit |
 | [docs/herdr.md](docs/herdr.md) | The Herdr workspace config and integrations |
@@ -119,5 +125,5 @@ Details for each agent:
 
 ```bash
 mise run bootstrap          # Full setup
-mise run setup-agents       # VSCode, Claude Code, Pi, Herdr, skills
+mise run setup-agents       # VSCode, Claude Code, Copilot CLI, Pi, Herdr, skills
 ```
