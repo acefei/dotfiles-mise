@@ -1,5 +1,25 @@
 # Claude Code
 
+## Custom settings
+
+Start Claude Code with `ccc` to load the [secrets store](secrets.md) into the native agent's environment.
+The launcher checks these two files:
+
+| File | Role |
+| --- | --- |
+| `~/.claude/settings.json` | Normal Claude settings; seeded once by `mise run setup-agents` |
+| `~/.claude/settings-custom.json` | Optional machine-local overrides, passed using `--settings` |
+
+When **both** files exist, `ccc` prepends `--settings "$HOME/.claude/settings-custom.json"` to the
+arguments passed to `claude`. If either is missing, it adds nothing. It does not create or overwrite either
+file, and calling `claude` directly does not use this wrapper behavior.
+
+To select the custom file explicitly without relying on the two-file check:
+
+```bash
+secrets exec -- claude --settings "$HOME/.claude/settings-custom.json"
+```
+
 ## Plugins (from `acefei/agent-accelerator`)
 
 | Plugin | For | Context |

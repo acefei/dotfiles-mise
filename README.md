@@ -47,7 +47,7 @@ dotfiles/
 │   ├── pi/                      # settings.json, models.json, pi-fff.json, lint/ (ruff, shellcheck, editorconfig)
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
 ├── utility/                     # Scripts symlinked to ~/.local/bin
-├── templates/                   # Cloud-init and Docker starter files
+├── templates/                   # Cloud-init and project starter files
 ├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
 └── .mise/tasks/                 # One executable script per setup-* task
 ```
@@ -67,7 +67,7 @@ secrets exec -- claude        # only that process sees the values
 ```
 
 `secrets exec` reads the store directly, so nothing is injected into your shell just by entering a
-directory. `ccc`, `cpc` and `pic` start Claude Code, Copilot CLI and Pi this way
+directory. `ccc`, `cpc` and `pic` start Claude Code, Copilot CLI and Pi natively this way
 ([docs/agent-commands.md](docs/agent-commands.md)). Export, import and the full reference:
 [docs/secrets.md](docs/secrets.md).
 
@@ -114,8 +114,8 @@ Details for each agent:
 
 | Doc | Covers |
 | --- | --- |
-| [docs/agent-commands.md](docs/agent-commands.md) | `ccc`, `cpc` and `pic`: the agents with your secrets, the copy-once rule, the old Docker launchers (`agent-docker` branch) |
-| [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` |
+| [docs/agent-commands.md](docs/agent-commands.md) | Native `ccc`, `cpc` and `pic`, secrets and setup checks |
+| [docs/claude-code.md](docs/claude-code.md) | The plugins and their context cost, the settings seed, `CLAUDE.md` and machine-local custom settings |
 | [docs/copilot-cli.md](docs/copilot-cli.md) | The settings seed: YOLO, Copilot Fusion and its tier |
 | [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
 | [docs/skills.md](docs/skills.md) | Standalone skills and the duplicate-skill audit |
@@ -125,5 +125,5 @@ Details for each agent:
 
 ```bash
 mise run bootstrap          # Full setup
-mise run setup-agents       # VSCode, Claude Code, Pi, Herdr, skills
+mise run setup-agents       # VSCode, Claude Code, Copilot CLI, Pi, Herdr, skills
 ```

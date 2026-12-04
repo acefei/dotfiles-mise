@@ -4,10 +4,6 @@
 [diff]
     tool = meld
 
-[user]
-    name = Fei Su
-    email = fei.su@citrix.com
-
 [credential]
     helper = store
 

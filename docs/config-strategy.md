@@ -27,6 +27,11 @@ source ~/dotfiles-mise/shell/profile         # ~/.bash_profile, ~/.bashrc
 Because the include goes last, this repo's settings win — put machine-specific
 overrides *after* it if you need the opposite.
 
+The shared Git config does not set an author name or email. Set `user.name` and
+`user.email` locally with `git config --global` for a machine default, or
+`git config --local` inside a repository for a different identity. Use an
+address you are willing to publish: Git records it in each commit.
+
 Copy once is the rule for every agent config: when a file of that name exists, even a symlink or an older copy, the
 step keeps it and copies nothing. To take a newer seed, delete your file and run the step again. A symlink that
 replaces a file moves it to `<file>.backup` exactly once — a second run never overwrites the first backup.

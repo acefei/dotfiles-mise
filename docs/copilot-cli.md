@@ -1,13 +1,13 @@
 # Copilot CLI
 
 The GitHub Copilot CLI is the `copilot` command (`npm:@github/copilot` in `config/mise/tools.toml`), started
-as `cpc` (see [agent-commands.md](agent-commands.md)). It is not the Copilot extension of VS Code. The
+as native `cpc` (see [agent-commands.md](agent-commands.md)). It is not the Copilot extension of VS Code. The
 Copilot step of `mise run setup-agents` creates `~/.copilot` (or `$COPILOT_HOME`) and copies
 `agents/copilot/settings.json` to `settings.json` there once. A `settings.json` you already have is kept.
 
 | Key | Seed | Meaning |
 | --- | --- | --- |
-| `defaultPermissionMode` | `allow-all` | New interactive sessions start in YOLO mode: everything is approved without asking. `copilot -p` runs are not covered; add `--yolo` (or `--allow-all`) to those |
+| `defaultPermissionMode` | `allow-all` | New interactive sessions start in YOLO mode: everything is approved without asking. For `copilot -p`, set permissions explicitly; prefer `--allow-tool` for only the commands the task needs |
 | `model` | `fusion` | Copilot Fusion (stored as the model `auto`): Copilot routes each request to a model |
 | `fusionTier` | `max` | The tier Fusion uses: `standard`, `high` or `max`. Your organization may override it |
 
@@ -24,5 +24,5 @@ Claude marketplace can be added with `copilot plugin marketplace add <repo>` and
 <plugin>@<marketplace>`.
 
 Copilot writes `config.json` itself; this repo never touches it. A token in the environment takes precedence over a
-stored login: `COPILOT_GITHUB_TOKEN`, then `GH_TOKEN`, then `GITHUB_TOKEN` (`copilot help environment`). So the
-`GITHUB_TOKEN` that `cpc` takes from the secrets store is the account Copilot uses.
+stored login: `COPILOT_GITHUB_TOKEN`, then `GH_TOKEN`, then `GITHUB_TOKEN` (`copilot help environment`). A
+`GITHUB_TOKEN` that `cpc` takes from the secrets store is used only when neither higher-priority variable is set.
