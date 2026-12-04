@@ -13,8 +13,9 @@
 Context cost is paid in **every** session. Run `claude plugin details <plugin>` for the current
 figure before you add a plugin. Plugins go to Claude Code only. `claude` comes from
 `config/mise/tools.toml`; when mise installs it without its postinstall, the task runs the
-postinstall once. Claude Code rewrites `settings.json`, so it is seeded once. A `CLAUDE.md` you
-already have keeps its text and gets one `@import` line for the repo file.
+postinstall once. Claude Code rewrites `settings.json`, so it is seeded once, and so is `CLAUDE.md`: a file you
+already have is kept as it is. The seed sets no model, so Claude Code picks its default; pin one in
+`~/.claude/settings.json` if you want.
 
 `caveman` replaces the own `simple-english` skill. It is not from `acefei/agent-accelerator`: `CLAUDE_MARKETPLACES` in
 `lib/agents/claude.sh` registers its marketplace at the tag `v5.0.0`, so a new release changes nothing until you move the

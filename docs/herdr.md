@@ -8,8 +8,7 @@ The Claude Code integration is not installed: it only adds a SessionStart hook t
 pane can be reopened in its own conversation after a restart. Add it with `herdr integration install claude`, and
 remove it with `herdr integration uninstall claude`. Herdr rewrites its config (after the first-run screen it adds `onboarding = false`), so the
 file is a copy, not a link, and the step never overwrites it. To take new defaults from the repo, delete
-`~/.config/herdr/config.toml` and run `mise run setup-agents` again. A machine that still has the old link gets it replaced by a
-copy of the current content, and the repo file is restored. You start Herdr yourself with `herdr`.
+`~/.config/herdr/config.toml` and run `mise run setup-agents` again. You start Herdr yourself with `herdr`.
 
 | Key | Value | Why |
 | --- | --- | --- |
