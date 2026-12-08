@@ -1,5 +1,5 @@
 [Unit]
-Description=Fast-forward clean dotfiles and agent-accelerator checkouts
+Description=Fast-forward the clean dotfiles-mise checkout
 
 [Service]
 Type=oneshot

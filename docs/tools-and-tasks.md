@@ -101,8 +101,8 @@ To add a tool or a task, see [how-to.md](how-to.md).
 
 ## Optional daily repo sync
 
-`mise run setup-repo-sync` schedules a 09:00 local-time check of `~/dotfiles-mise` and
-`~/XSEng/agent-accelerator`. It uses a macOS LaunchAgent or a Linux systemd user timer, not root.
+`mise run setup-repo-sync` schedules a 09:00 local-time check of `~/dotfiles-mise` only.
+It uses a macOS LaunchAgent or a Linux systemd user timer, not root.
 It fetches `origin/main` and fast-forwards only a clean `main`. Local edits, untracked files,
 an in-progress Git operation, a different branch, or unpublished commits cause a skip.
 It never invokes `git rs`, bootstrap, or a plugin installer. Rerun the setup task to deploy changes

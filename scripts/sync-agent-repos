@@ -32,8 +32,4 @@ sync_repo() (
     echo "Updated $dir: ${head:0:8} -> ${tip:0:8}"
 )
 
-status=0
-for repo in "$HOME/dotfiles-mise" "$HOME/XSEng/agent-accelerator"; do
-    sync_repo "$repo" || { echo "Sync failed: $repo" >&2; status=1; }
-done
-exit "$status"
+sync_repo "$HOME/dotfiles-mise" || { echo "Sync failed: $HOME/dotfiles-mise" >&2; exit 1; }

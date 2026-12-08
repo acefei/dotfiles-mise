@@ -1,5 +1,5 @@
 [Unit]
-Description=Check dotfiles and agent-accelerator daily
+Description=Check dotfiles-mise daily
 
 [Timer]
 OnCalendar=*-*-* 09:00:00
