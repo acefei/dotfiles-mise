@@ -21,6 +21,16 @@ enable_marketplace_autoupdate() {
     printf '%s\n' "$updated" >"$settings"
 }
 
+# Claude Code skips the plugin auto-update pass while its own auto-updater is off, as it is after a global npm install failed
+# to update itself (claude doctor: "Auto-updates: disabled (config)"). This variable makes the pass run anyway; an
+# existing value is left alone.
+force_claude_plugin_autoupdate() {
+    local settings=$1 updated
+    jq -e '.env.FORCE_AUTOUPDATE_PLUGINS != null' "$settings" &>/dev/null && return 0
+    updated=$(jq -e '.env.FORCE_AUTOUPDATE_PLUGINS = "1"' "$settings") || return 1
+    printf '%s\n' "$updated" >"$settings"
+}
+
 install_marketplace_plugins() {
     local cli=$1 settings=$2 catalogs installed entry market repo plugins source action target plugin id failed=0
     catalogs=$("$cli" plugin marketplace list --json </dev/null |

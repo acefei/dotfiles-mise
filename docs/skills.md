@@ -22,13 +22,16 @@ marketplace's `extraKnownMarketplaces` entry in `~/.claude/settings.json` and `~
 your other keys. Each agent then refreshes the marketplace and updates its installed plugins in the background;
 no timer is involved.
 
-- **Claude Code:** up to ten minutes after your first message; run `/reload-plugins` to apply, or restart.
-- **Copilot CLI:** at session start. It honors the flag only in user or managed settings, not a repository's.
-- **Opting out:** an entry that already sets `autoUpdate` is left alone, so set it to `false` and setup keeps it off.
+- **Claude Code:** up to ten minutes after your first message; run `/reload-plugins` to apply, or restart. Claude skips
+  the pass while its own auto-updater is off, which is how a global npm install ends up after a failed self-update
+  (`claude doctor` shows `Auto-updates: disabled (config)`), so setup also sets `FORCE_AUTOUPDATE_PLUGINS=1` in the
+  `env` of `~/.claude/settings.json`.
+- **Copilot CLI:** at session start. It honors the flag only in user or managed settings, not a repository's, and
+  `"autoUpdate": false` or `COPILOT_AUTO_UPDATE=false` switches the whole pass off.
+- **Opting out:** setup leaves a value that is already set, so set a marketplace's `autoUpdate` to `false`. While
+  `FORCE_AUTOUPDATE_PLUGINS` is set, Claude's `DISABLE_AUTOUPDATER` does not stop the pass.
 - **New version required:** a plugin whose manifest `version` did not change stays on its cached copy, so bump
   `version` in the plugin when you publish.
-- **Global off switches:** Claude Code skips the whole pass with `DISABLE_AUTOUPDATER=1`; Copilot CLI with
-  `"autoUpdate": false` or `COPILOT_AUTO_UPDATE=false`.
 - **Pi:** no marketplace, so the pinned revisions in `SKILL_SETS` stay fixed until you bump them.
 - **Invalid settings:** a file that is empty or not plain JSON (for example with comments) is reported and left untouched.
 
