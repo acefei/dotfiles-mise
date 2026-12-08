@@ -23,10 +23,9 @@ setup_claude() {
         return $?
     fi
 
-    local claude_dir="$HOME/.claude"
+    local claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
     install -d "$claude_dir" || return 1
 
     copy_once "$MISE_PROJECT_ROOT/agents/claude/settings.json" "$claude_dir/settings.json" || return 1
     copy_once "$MISE_PROJECT_ROOT/agents/claude/CLAUDE.md" "$claude_dir/CLAUDE.md" || return 1
-    install_marketplace_plugins claude
 }

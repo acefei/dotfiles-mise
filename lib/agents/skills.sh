@@ -102,8 +102,7 @@ audit_add_children() {
     done
 }
 
-# The skills that the marketplace entry of a plugin declares ("./gh"). A plugin without a plugin.json of its own, like
-# gh-skills (strict: false), keeps its skills at its root and declares them only here.
+# Some plugins declare skill paths in the marketplace entry rather than in their own plugin.json.
 audit_marketplace_skills() {
     local file="$HOME/.claude/plugins/marketplaces/${1#*@}/.claude-plugin/marketplace.json"
     [[ -f "$file" ]] || return 0
@@ -181,7 +180,7 @@ audit_report() {
     dups=$(awk '/^SUMMARY / { print $2 }' "$AUDIT_ROWS.names")
     echo "Skill audit: $total skill entries in $folders folders, $dups duplicate group(s)"
     if [[ "$dups" -gt 0 ]]; then
-        echo "Review the installed copies against SKILL_SETS and MARKETPLACE_PLUGINS before removing one."
+        echo "Review the installed copies against SKILL_SETS, MARKETPLACE_PLUGINS and your Claude settings before removing one."
         [[ "${CI:-}" == "true" ]] && return 1
     fi
     return 0

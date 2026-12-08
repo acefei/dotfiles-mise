@@ -19,7 +19,7 @@ repo) and `npm:` (a global npm package, which needs `node`).
 | `direnv` | Load an environment per directory |
 | `fd` | Fast `find` |
 | `fzf` | Fuzzy finder; `setup-shell` writes its bash completion |
-| `jq` | JSON processor; the `secrets` script and the Pi model tests use it, and so does the Stop hook of the `speak-aloud` plugin |
+| `jq` | JSON processor; the `secrets` script and the Pi model tests use it |
 | `just` | Command runner |
 | `ripgrep` | Fast recursive `grep` |
 | `usage` | Needed by the mise completions |
