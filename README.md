@@ -99,15 +99,15 @@ reports each step that failed:
 | Step | Source | What it does |
 | --- | --- | --- |
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
-| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once, installs the shared marketplace plugins and turns on their auto-update |
-| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once (YOLO, Copilot Fusion), installs the same marketplace plugins with auto-update |
+| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once; Claude fetches the enabled marketplace plugins at startup |
+| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once (YOLO, Copilot Fusion, plugin auto-update), installs the same marketplace plugins |
 | Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings, `models.json` and the lint files once, installs the extensions, tests the models |
 | Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then reports duplicates |
 
 Every agent config is copied once: when a file of that name exists, the step keeps it. A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
-Claude Code, Copilot CLI, Pi or Herdr fails the task. Edit `MARKETPLACE_PLUGINS` in `lib/agents/plugins.sh`
-for Claude and Copilot marketplace plugins, or `SKILL_SETS` in `lib/agents/skills.sh` for standalone skills.
+Claude Code, Copilot CLI, Pi or Herdr fails the task. Edit `agents/claude/settings.json` for Claude plugins,
+`MARKETPLACE_PLUGINS` in `lib/agents/plugins.sh` for Copilot plugins, or `SKILL_SETS` in `lib/agents/skills.sh` for standalone skills.
 Pi extensions still use `PI_PACKAGES`. The task depends on `setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
 
 Details for each agent:

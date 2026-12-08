@@ -20,8 +20,8 @@ max-ai-credits <credits>` inside a session.
 
 Copilot reads skills from `~/.agents/skills` and `~/.copilot/skills`, so the standalone skills of
 [skills.md](skills.md) work without a separate step. It does not read `~/.claude/settings.json`.
-Setup registers the shared marketplaces and installs their plugins with Copilot's own CLI, and turns on their
-[auto-update](skills.md#auto-update) in `settings.json`.
+Setup registers the shared marketplaces and installs their plugins with Copilot's own CLI.
+The settings preset enables [auto-update](skills.md#auto-update) for those marketplaces.
 Run `copilot plugin list` to inspect them.
 
 Copilot writes `config.json` itself; this repo never touches it. A token in the environment takes precedence over a

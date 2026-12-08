@@ -5,5 +5,28 @@
 	"effortLevel": "xhigh",
 	"permissions": {
 		"defaultMode": "bypassPermissions"
+	},
+	"env": {
+		"FORCE_AUTOUPDATE_PLUGINS": "1"
+	},
+	"enabledPlugins": {
+		"accelerator-core@agent-accelerator": true,
+		"accelerator-dev@agent-accelerator": true,
+		"mattpocock-skills@mattpocock": true,
+		"tokeneconomizer@tokeneconomizer": true
+	},
+	"extraKnownMarketplaces": {
+		"agent-accelerator": {
+			"source": { "source": "github", "repo": "acefei/agent-accelerator" },
+			"autoUpdate": true
+		},
+		"mattpocock": {
+			"source": { "source": "github", "repo": "mattpocock/skills" },
+			"autoUpdate": true
+		},
+		"tokeneconomizer": {
+			"source": { "source": "github", "repo": "microsoft/TokenEconomizer" },
+			"autoUpdate": true
+		}
 	}
 }

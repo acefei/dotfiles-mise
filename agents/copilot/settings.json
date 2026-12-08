@@ -1,5 +1,19 @@
 {
   "defaultPermissionMode": "allow-all",
   "model": "fusion",
-  "fusionTier": "max"
+  "fusionTier": "max",
+  "extraKnownMarketplaces": {
+    "agent-accelerator": {
+      "source": { "source": "github", "repo": "acefei/agent-accelerator" },
+      "autoUpdate": true
+    },
+    "mattpocock": {
+      "source": { "source": "github", "repo": "mattpocock/skills" },
+      "autoUpdate": true
+    },
+    "tokeneconomizer": {
+      "source": { "source": "github", "repo": "microsoft/TokenEconomizer" },
+      "autoUpdate": true
+    }
+  }
 }

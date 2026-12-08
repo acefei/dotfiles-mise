@@ -23,17 +23,9 @@ setup_claude() {
         return $?
     fi
 
-    local claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" settings rc
-    settings=$claude_dir/settings.json
+    local claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
     install -d "$claude_dir" || return 1
 
-    copy_once "$MISE_PROJECT_ROOT/agents/claude/settings.json" "$settings" || return 1
-    copy_once "$MISE_PROJECT_ROOT/agents/claude/CLAUDE.md" "$claude_dir/CLAUDE.md" || return 1
-    install_marketplace_plugins claude "$settings"
-    rc=$?
-    if ! force_claude_plugin_autoupdate "$settings"; then
-        echo "claude: could not set FORCE_AUTOUPDATE_PLUGINS in $settings" >&2
-        rc=1
-    fi
-    return "$rc"
+    copy_once "$MISE_PROJECT_ROOT/agents/claude/settings.json" "$claude_dir/settings.json" || return 1
+    copy_once "$MISE_PROJECT_ROOT/agents/claude/CLAUDE.md" "$claude_dir/CLAUDE.md"
 }

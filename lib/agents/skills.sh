@@ -181,7 +181,7 @@ audit_report() {
     dups=$(awk '/^SUMMARY / { print $2 }' "$AUDIT_ROWS.names")
     echo "Skill audit: $total skill entries in $folders folders, $dups duplicate group(s)"
     if [[ "$dups" -gt 0 ]]; then
-        echo "Review the installed copies against SKILL_SETS and MARKETPLACE_PLUGINS before removing one."
+        echo "Review the installed copies against SKILL_SETS, MARKETPLACE_PLUGINS and your Claude settings before removing one."
         [[ "${CI:-}" == "true" ]] && return 1
     fi
     return 0
