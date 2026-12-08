@@ -22,7 +22,8 @@ secrets exec -- claude --settings "$HOME/.claude/settings-custom.json"
 
 ## Plugins
 
-Claude Code and Copilot CLI install the same [marketplace plugins](skills.md).
+Claude Code and Copilot CLI install the same [marketplace plugins](skills.md) and keep them
+[auto-updated](skills.md#auto-update).
 Run `claude plugin list` to see your installed plugins. `claude` comes from
 `config/mise/tools.toml`; when mise installs it without its postinstall, the task runs the
 postinstall once. Claude Code rewrites `settings.json`, so it is seeded once, and so is `CLAUDE.md`: a file you

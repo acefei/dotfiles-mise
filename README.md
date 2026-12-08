@@ -99,8 +99,8 @@ reports each step that failed:
 | Step | Source | What it does |
 | --- | --- | --- |
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
-| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once, installs the shared marketplace plugins |
-| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once (YOLO, Copilot Fusion), installs the same marketplace plugins |
+| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once, installs the shared marketplace plugins and turns on their auto-update |
+| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once (YOLO, Copilot Fusion), installs the same marketplace plugins with auto-update |
 | Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings, `models.json` and the lint files once, installs the extensions, tests the models |
 | Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then reports duplicates |

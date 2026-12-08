@@ -7,8 +7,21 @@ MARKETPLACE_PLUGINS=(
     "tokeneconomizer microsoft/TokenEconomizer tokeneconomizer"
 )
 
+# Opt the marketplace in to the agent's own background update of its installed plugins. Both CLIs read
+# extraKnownMarketplaces.<name>.autoUpdate from user settings, and Claude Code takes the highest-precedence entry whole,
+# so keep its source or recreate it.
+enable_marketplace_autoupdate() {
+    local settings=$1 market=$2 repo=$3 updated
+    [[ -f $settings ]] || printf '{}\n' >"$settings" || return 1
+    jq -e --arg m "$market" '.extraKnownMarketplaces[$m].autoUpdate == true' "$settings" &>/dev/null && return 0
+    updated=$(jq --arg m "$market" --arg r "$repo" \
+        '.extraKnownMarketplaces[$m] = ((.extraKnownMarketplaces[$m] // {source: {source: "github", repo: $r}}) + {autoUpdate: true})' \
+        "$settings") || return 1
+    printf '%s\n' "$updated" >"$settings"
+}
+
 install_marketplace_plugins() {
-    local cli=$1 catalogs installed entry market repo plugins source action target plugin id failed=0
+    local cli=$1 settings=$2 catalogs installed entry market repo plugins source action target plugin id failed=0
     catalogs=$("$cli" plugin marketplace list --json </dev/null |
         jq -r '.[] | [.name, (.repo // .source)] | @tsv') || return 1
     installed=$("$cli" plugin list --json </dev/null |
@@ -30,6 +43,10 @@ install_marketplace_plugins() {
             echo "$cli: marketplace $action failed for $target" >&2
             failed=1
             continue
+        fi
+        if ! enable_marketplace_autoupdate "$settings" "$market" "$repo"; then
+            echo "$cli: could not enable auto-update for $market in $settings" >&2
+            failed=1
         fi
 
         for plugin in $plugins; do
