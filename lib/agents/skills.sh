@@ -11,7 +11,7 @@ SKILL_SETS=(
     # Matt publishes the engineering and productivity skills, not the in-progress collection.
     "pi $MATT_SKILLS_TREE/engineering *"
     "pi $MATT_SKILLS_TREE/productivity *"
-    "pi acefei/agent-accelerator@3804efaef97d80eeea6ca4c8c2bf1629de7f486b *"
+    "pi acefei/agent-accelerator@d8eb6da987b2dce3b8b7bd95b1bfd2442fecf635 *"
 )
 
 install_skill_set() (
