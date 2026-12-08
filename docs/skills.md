@@ -32,6 +32,9 @@ no timer is involved.
   `FORCE_AUTOUPDATE_PLUGINS` is set, Claude's `DISABLE_AUTOUPDATER` does not stop the pass.
 - **New version required:** a plugin whose manifest `version` did not change stays on its cached copy, so bump
   `version` in the plugin when you publish.
+- **Removed plugins:** when a publisher drops a plugin from its catalog, the refresh leaves your install on disk but
+  Claude Code stops loading it (`claude plugin list` shows "not found in marketplace"). Remove it with
+  `claude plugin uninstall <plugin>@<marketplace>`; setup never does.
 - **Pi:** no marketplace, so the pinned revisions in `SKILL_SETS` stay fixed until you bump them.
 - **Invalid settings:** a file that is empty or not plain JSON (for example with comments) is reported and left untouched.
 
