@@ -10,7 +10,7 @@ does not uninstall an existing skill or plugin.
 
 Use the marketplace name from its manifest, not the repository basename. For example, `mattpocock/skills`
 declares `mattpocock`, so each CLI installs `mattpocock-skills@mattpocock`. The other two marketplaces are
-`acefei/agent-accelerator` (core, loops and dev) and `microsoft/TokenEconomizer` (`tokeneconomizer`).
+`acefei/agent-accelerator` (core and dev) and `microsoft/TokenEconomizer` (`tokeneconomizer`).
 Setup refreshes known catalogs and skips already installed plugins, including disabled ones.
 TokenEconomizer needs Python 3.10+; follow its [quick start](https://github.com/microsoft/TokenEconomizer#quick-start)
 to check status and refresh its tool catalog inside your agent.
