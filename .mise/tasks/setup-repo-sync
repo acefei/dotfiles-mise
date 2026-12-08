@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Enable the daily repo sync in the current user's scheduler (opt-in)"
+set -euo pipefail
+
+root="${MISE_PROJECT_ROOT:?}"
+config="$root/config/repo-sync"
+bin="$HOME/.local/libexec/dotfiles-mise"
+install -d "$bin"
+install -m 755 "$root/scripts/sync-agent-repos" "$bin/sync-agent-repos"
+
+case "$(uname -s)" in
+    Darwin)
+        label=io.github.acefei.sync-agent-repos
+        dir="$HOME/Library/LaunchAgents"
+        domain="gui/$(id -u)"
+        plutil -lint "$config/$label.plist"
+        install -d "$dir" "$HOME/Library/Logs"
+        install -m 644 "$config/$label.plist" "$dir/$label.plist"
+        if launchctl print "$domain/$label" >/dev/null 2>&1; then
+            launchctl bootout "$domain/$label"
+        fi
+        launchctl bootstrap "$domain" "$dir/$label.plist"
+        ;;
+    Linux)
+        dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+        install -d "$dir"
+        install -m 644 "$config"/sync-agent-repos.{service,timer} "$dir/"
+        systemctl --user daemon-reload
+        systemctl --user enable --now sync-agent-repos.timer
+        ;;
+    *) echo "Unsupported scheduler on $(uname -s)" >&2; exit 1 ;;
+esac

@@ -98,3 +98,17 @@ exits 1.
 | `setup-agents` | Steps in `lib/agents/`: VSCode, Claude Code, Copilot CLI, Pi, Herdr and skills, then it reports each step that failed (see the README). The Herdr step copies the Herdr config once, checks it, installs the Herdr integration for Pi (see [herdr.md](herdr.md)). The skills step ends with the duplicate-skill audit, which removes the copies it can prove redundant (see [skills.md](skills.md)) | `setup-secrets` |
 
 To add a tool or a task, see [how-to.md](how-to.md).
+
+## Optional daily repo sync
+
+`mise run setup-repo-sync` schedules a 09:00 local-time check of `~/dotfiles-mise` and
+`~/XSEng/agent-accelerator`. It uses a macOS LaunchAgent or a Linux systemd user timer, not root.
+It fetches `origin/main` and fast-forwards only a clean `main`. Local edits, untracked files,
+an in-progress Git operation, a different branch, or unpublished commits cause a skip.
+It never invokes `git rs`, bootstrap, or a plugin installer. Rerun the setup task to deploy changes
+to the scheduler or its installed script.
+
+| | Inspect | Turn off |
+|---|---|---|
+| macOS | `launchctl print gui/$(id -u)/io.github.acefei.sync-agent-repos`; log: `~/Library/Logs/sync-agent-repos.log` | `launchctl bootout gui/$(id -u)/io.github.acefei.sync-agent-repos`, then remove `~/Library/LaunchAgents/io.github.acefei.sync-agent-repos.plist` |
+| Linux | `systemctl --user list-timers sync-agent-repos.timer`; log: `journalctl --user -u sync-agent-repos.service` | `systemctl --user disable --now sync-agent-repos.timer` |

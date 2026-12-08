@@ -1,0 +1,7 @@
+[Unit]
+Description=Fast-forward clean dotfiles and agent-accelerator checkouts
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/libexec/dotfiles-mise/sync-agent-repos
+TimeoutStartSec=5min

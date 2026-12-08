@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -uo pipefail
+export GIT_TERMINAL_PROMPT=0
+
+sync_repo() (
+    local dir=$1 branch state dirty head tip
+    [[ -e "$dir/.git" ]] || { echo "Skip $dir: not a checkout"; return 0; }
+    cd "$dir" || return 1
+    git fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules \
+        origin '+refs/heads/main:refs/remotes/origin/main' || return 1
+
+    branch=$(git rev-parse --abbrev-ref HEAD) || return 1
+    [[ "$branch" == main ]] || { echo "Skip $dir: on $branch, not main"; return 0; }
+    for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer BISECT_START; do
+        if [[ -e "$(git rev-parse --git-path "$state")" ]]; then
+            echo "Skip $dir: Git operation in progress ($state)"
+            return 0
+        fi
+    done
+    dirty=$(git status --porcelain --untracked-files=normal --ignore-submodules=none) || return 1
+    [[ -z "$dirty" ]] || { echo "Skip $dir: local changes"; return 0; }
+    head=$(git rev-parse HEAD) && tip=$(git rev-parse refs/remotes/origin/main) || return 1
+    [[ "$head" != "$tip" ]] || return 0
+    git merge-base --is-ancestor "$head" "$tip" || {
+        [[ $? == 1 ]] || return 1
+        echo "Skip $dir: local main is ahead or diverged"
+        return 0
+    }
+
+    # Unlike reset --hard, a fast-forward refuses to overwrite conflicting local edits.
+    git -c core.hooksPath=/dev/null merge --ff-only --no-autostash --no-overwrite-ignore --no-stat "$tip" || return 1
+    echo "Updated $dir: ${head:0:8} -> ${tip:0:8}"
+)
+
+status=0
+for repo in "$HOME/dotfiles-mise" "$HOME/XSEng/agent-accelerator"; do
+    sync_repo "$repo" || { echo "Sync failed: $repo" >&2; status=1; }
+done
+exit "$status"
