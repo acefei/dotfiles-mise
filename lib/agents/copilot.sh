@@ -10,5 +10,6 @@ setup_copilot() {
 
     local copilot_dir="${COPILOT_HOME:-$HOME/.copilot}"
     install -d "$copilot_dir" || return 1
-    copy_once "$MISE_PROJECT_ROOT/agents/copilot/settings.json" "$copilot_dir/settings.json"
+    copy_once "$MISE_PROJECT_ROOT/agents/copilot/settings.json" "$copilot_dir/settings.json" || return 1
+    install_marketplace_plugins copilot
 }

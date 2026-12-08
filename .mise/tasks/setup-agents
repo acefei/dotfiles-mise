@@ -4,7 +4,8 @@
 set -uo pipefail
 source "$MISE_PROJECT_ROOT/lib/utils.sh"
 
-for part in common vscode claude copilot pi herdr skills; do
+for part in common plugins vscode claude copilot pi herdr skills; do
+    # shellcheck source=/dev/null
     source "$MISE_PROJECT_ROOT/lib/agents/$part.sh"
 done
 
