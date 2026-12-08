@@ -1,30 +1,50 @@
 #!/usr/bin/env bash
 
 SKILLS_CLI="skills@1.9.1"
+MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/b2fb44151ea2afdfc7a15b5928eff495285e2dc4/skills"
 
 # The herdr entry is the official skill of Herdr, pinned to the commit of the release tag v0.9.5, the Herdr that mise installs now.
 # When Herdr moves to a new release, move the pin to the commit of its tag. It is the same text as `herdr --skill`.
 
 SKILL_SETS=(
     "claude-code,pi herdrdev/herdr@2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01 herdr"
+    # Matt publishes the engineering and productivity skills, not the in-progress collection.
+    "pi $MATT_SKILLS_TREE/engineering *"
+    "pi $MATT_SKILLS_TREE/productivity *"
+    "pi acefei/agent-accelerator@3804efaef97d80eeea6ca4c8c2bf1629de7f486b *"
 )
 
-install_skill_set() {
-    local agents source names rest name agent
-    agents=${1%% *}
-    rest=${1#* }
-    source=${rest%% *}
-    names=${rest#* }
+install_skill_set() (
+    local agents source name agent fields=()
+    read -r -a fields <<<"$1"
+    agents=${fields[0]}
+    source=${fields[1]}
     local args=()
-    for name in $names; do
+    for name in "${fields[@]:2}"; do
         args+=(--skill "$name")
     done
     for agent in ${agents//,/ }; do
         args+=(-a "$agent")
     done
-    echo "Installing skills from $source for $agents: $names"
-    DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes "$SKILLS_CLI" add "$source" "${args[@]}" -g -y </dev/null
-}
+    if [[ "$agents" == pi ]]; then
+        # A global Pi install writes ~/.agents/skills, which Copilot also reads.
+        local dir="${PI_AGENT_DIR:-$HOME/.pi/agent}" link target
+        link="$dir/skills/dotfiles-mise"
+        target="../dotfiles-mise/.agents/skills"
+        mkdir -p "$dir/skills" "$dir/dotfiles-mise/.agents/skills" || return 1
+        if [[ ! -e "$link" && ! -L "$link" ]]; then
+            ln -s "$target" "$link" || return 1
+        elif [[ "$(readlink "$link")" != "$target" ]]; then
+            echo "Pi skills: refusing to replace $link" >&2
+            return 1
+        fi
+        cd "$dir/dotfiles-mise" || return 1
+    else
+        args+=(-g)
+    fi
+    echo "Installing skills from $source for $agents: ${fields[*]:2}"
+    DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes "$SKILLS_CLI" add "$source" "${args[@]}" -y </dev/null
+)
 
 install_skills() {
     if ! command -v npx &>/dev/null; then
@@ -171,6 +191,7 @@ audit_scan() {
     : >"$AUDIT_ROWS"
     audit_add_children "claude-skills" "$HOME/.claude/skills"
     audit_add_children "agents-skills" "$HOME/.agents/skills"
+    audit_add_children "pi-skills" "${PI_AGENT_DIR:-$HOME/.pi/agent}/skills/dotfiles-mise"
     audit_claude_plugins
     audit_pi_packages
 }
