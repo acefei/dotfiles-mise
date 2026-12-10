@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Pre-answer Claude Code's "trust this folder" dialog for a git worktree under a trusted root.
+# The work is in lib/claude-trust-worktree.py (utility/ holds shell scripts only, and CI shellchecks them all).
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+exec uv run --script "$here/../lib/claude-trust-worktree.py" "$@"
