@@ -77,13 +77,14 @@ skill_lines() {
 }
 
 # Wrap "skills(N): a×2, b, c," over up to MAX_SKILL_ROWS lines, each within the width budget.
-# Names are never cut. Continuation lines are indented under the first name; if the longest
+# The plugin prefix is dropped and names are never cut. Continuation lines are indented under the first name; if the longest
 # name does not fit beside the "skills(N): " prefix, the prefix gets its own line and names
 # are indented by 2. Newest-used names come first; what still does not fit on the last line
 # is counted as +K. A name wider than the terminal itself cannot be helped.
 skills_row() {
   awk -v w="$1" -v rows="$MAX_SKILL_ROWS" '
-    NF { tok[++cnt] = ($1 > 1) ? $2 "×" $1 : $2          # full name as invoked
+    NF { n = $2; sub(/^[^:]*:/, "", n)                    # drop the "plugin:" prefix, never cut the name
+         tok[++cnt] = ($1 > 1) ? n "×" $1 : n
          if (length(tok[cnt]) > maxlen) maxlen = length(tok[cnt]) }
     END { if (cnt == 0) exit
           prefix = "skills(" cnt "):"

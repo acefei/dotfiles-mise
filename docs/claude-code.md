@@ -29,9 +29,8 @@ three lines under the prompt:
 ```
 [Opus · high] ~/repo (branch) wt:worktree · session-name
 ctx ▓▓▓▓░░░░░░ 42% · 5h 23% resets 3h · $1.23 · +156 −23
-skills(8): xs-core:xs-tickets×3, mattpocock-skills:grilling, simplify,
-           accelerator-dev:systematic-debugging, xs-core:xenrt,
-           xs-core:dev-koji-flow, workflow-authoring, secrets-cli
+skills(8): xs-tickets×3, grilling, simplify, systematic-debugging,
+           xenrt, dev-koji-flow, workflow-authoring, secrets-cli
 ```
 
 | Line | Shows |
@@ -41,8 +40,8 @@ skills(8): xs-core:xs-tickets×3, mattpocock-skills:grilling, simplify,
 | 3 | Skills Claude invoked in this session |
 
 The skills list is the lowest priority and is left out when there are none. Names are shown in full, exactly as
-invoked and with their plugin prefix (`xs-core:xenrt`), and are never cut. They are listed most recently used first,
-repeats as `×N`. The list wraps onto extra lines that fit the terminal width (`COLUMNS` minus 4), indented under the
+invoked but without the plugin prefix (`xs-core:xenrt` shows as `xenrt`), and are never cut. They are listed most
+recently used first, repeats as `×N`. Skills with the same name from different plugins look alike. The list wraps onto extra lines that fit the terminal width (`COLUMNS` minus 4), indented under the
 first name, up to `MAX_SKILL_ROWS` lines (4). If the longest name does not fit beside the `skills(N):` prefix, the
 prefix gets its own line and the names are indented by 2. Only names beyond the line limit are shown as `+K`, oldest
 first, and `skills(N)` always counts every distinct skill. A single name wider than the terminal is cut by Claude Code
