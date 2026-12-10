@@ -5,5 +5,9 @@
 	"effortLevel": "xhigh",
 	"permissions": {
 		"defaultMode": "bypassPermissions"
+	},
+	"statusLine": {
+		"type": "command",
+		"command": "~/.local/bin/claude-statusline"
 	}
 }

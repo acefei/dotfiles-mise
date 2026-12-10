@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Claude Code status line: model, context, limits, cost, and a width-fitted skills row.
+# Claude Code runs this (the `statusLine` setting) and pipes session JSON on stdin; stdout is
+# shown under the prompt. Linked to ~/.local/bin by setup-dotfiles; see docs/claude-code.md.
+# Needs bash 3.2+, jq, git. Always exits 0 (a non-zero exit blanks the status line).
+export LC_ALL=en_US.UTF-8
+
+readonly MAX_NAME=14            # longest skill name shown before truncating with "…"
+readonly CTX_WARN=70            # context % where the bar turns yellow
+readonly CTX_CRIT=90            # context % where the bar turns red
+readonly GIT_TTL=5              # seconds to reuse a cached branch lookup
+readonly BAR_CELLS=10
+readonly EDGE_MARGIN=4          # columns Claude Code reserves around the line (docs)
+readonly DEFAULT_COLUMNS=80
+readonly CACHE_DIR="${TMPDIR:-/tmp}"
+
+readonly DIM=$'\033[2m' RED=$'\033[31m' YEL=$'\033[33m' GRN=$'\033[32m' RST=$'\033[0m'
+readonly SEP=" ${DIM}·${RST} "
+
+input=$(cat)
+
+# One jq call; fields joined by US (0x1f), a non-whitespace IFS, so empty fields survive `read`.
+fields=$(printf '%s' "$input" | jq -r '[
+  .model.display_name, .effort.level, .workspace.current_dir, .workspace.git_worktree,
+  .context_window.used_percentage, .rate_limits.five_hour.used_percentage,
+  .rate_limits.five_hour.resets_at, .session_name, .cost.total_cost_usd,
+  .cost.total_lines_added, .cost.total_lines_removed, .transcript_path, .session_id
+] | map(if . == null then "" else tostring end) | join("\u001f")' 2>/dev/null) || exit 0
+IFS=$'\x1f' read -r model effort dir wt ctx h5 h5reset session cost added removed transcript sid <<<"$fields"
+sid=${sid:-nosession}
+
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null; }
+
+# Green below warn, yellow below crit, red above.
+pct_color() {
+  if [ "$1" -ge "$CTX_CRIT" ]; then printf '%s' "$RED"
+  elif [ "$1" -ge "$CTX_WARN" ]; then printf '%s' "$YEL"
+  else printf '%s' "$GRN"; fi
+}
+
+branch() {
+  [ -n "$dir" ] || return 0   # git -C "" would use whatever folder the script runs in
+  local f="$CACHE_DIR/claude-sl-$sid.git" now m
+  now=$(date +%s); m=$(mtime "$f")
+  if [ -n "$m" ] && [ $((now - m)) -lt "$GIT_TTL" ]; then cat "$f"; return; fi
+  git -C "$dir" symbolic-ref --short HEAD 2>/dev/null | tee "$f"
+}
+
+context_bar() {
+  local pct=${1%.*} filled i bar=""
+  filled=$((pct * BAR_CELLS / 100)); [ "$filled" -gt "$BAR_CELLS" ] && filled=$BAR_CELLS
+  for ((i = 0; i < BAR_CELLS; i++)); do
+    if [ "$i" -lt "$filled" ]; then bar+="▓"; else bar+="░"; fi
+  done
+  printf 'ctx %s%s %s%%%s' "$(pct_color "$pct")" "$bar" "$pct" "$RST"
+}
+
+countdown() {
+  local secs=$(($1 - $(date +%s)))
+  [ "$secs" -le 0 ] && { printf 'now'; return; }
+  if [ "$secs" -ge 3600 ]; then printf '%sh' $((secs / 3600)); else printf '%sm' $((secs / 60)); fi
+}
+
+# "count name" lines, newest-used first. Cached per session, keyed on the transcript's mtime.
+skill_lines() {
+  [ -f "$transcript" ] || return 0
+  local cache="$CACHE_DIR/claude-sl-$sid.skills" m out
+  m=$(mtime "$transcript")
+  if [ -f "$cache" ] && [ "$(head -1 "$cache")" = "$m" ]; then tail -n +2 "$cache"; return; fi
+  out=$(jq -r 'select(.type == "assistant") | .message.content[]?
+               | select(.type == "tool_use" and .name == "Skill") | .input.skill // empty' \
+          "$transcript" 2>/dev/null |
+        awk '{ c[$0]++; l[$0] = NR } END { for (n in c) print l[n], c[n], n }' |
+        sort -rn | cut -d' ' -f2-)
+  { echo "$m"; [ -n "$out" ] && echo "$out"; } >"$cache.$$" && mv "$cache.$$" "$cache"
+  [ -n "$out" ] && printf '%s\n' "$out"
+}
+
+# Fit "skills(N): a×2, b, c +K" into the width budget; the oldest names are dropped first.
+skills_row() {
+  awk -v w="$1" -v max="$MAX_NAME" '
+    NF { n = $2; sub(/^[^:]*:/, "", n)
+         if (length(n) > max) n = substr(n, 1, max - 1) "…"
+         tok[++cnt] = ($1 > 1) ? n "×" $1 : n }
+    END { if (cnt == 0) exit
+          used = length("skills(" cnt "): "); shown = 0; out = ""
+          for (i = 1; i <= cnt; i++) {
+            add = (shown ? 2 : 0) + length(tok[i])
+            reserve = (cnt - i > 0) ? 5 : 0          # room for " +NN"
+            if (used + add + reserve > w) break
+            out = out (shown ? ", " : "") tok[i]; used += add; shown++
+          }
+          hidden = cnt - shown
+          printf "skills(%d):%s%s%s\n", cnt, (shown ? " " out : ""), (hidden ? " +" hidden : ""), "" }'
+}
+
+# Line 1: model, folder, branch, worktree, session name.
+short_dir=$dir; case "$dir" in "$HOME"*) short_dir="~${dir#"$HOME"}";; esac
+line1="[${model:-?}${effort:+ · $effort}]"
+[ -n "$short_dir" ] && line1+=" $short_dir"
+br=$(branch); [ -n "$br" ] && line1+=" ($br)"
+[ -n "$wt" ] && line1+=" wt:$wt"
+[ -n "$session" ] && line1+="${SEP}${session}"
+
+# Line 2: context, 5h limit, cost, lines changed.
+parts=()
+[ -n "$ctx" ] && parts+=("$(context_bar "$ctx")")
+if [ -n "$h5" ]; then
+  h5p=${h5%.*}
+  p="5h $(pct_color "$h5p")${h5p}%${RST}"
+  [ -n "$h5reset" ] && p+=" resets $(countdown "${h5reset%.*}")"
+  parts+=("$p")
+fi
+[ -n "$cost" ] && parts+=("$(printf '$%.2f' "$cost")")
+[ -n "$added$removed" ] && parts+=("+${added:-0} −${removed:-0}")
+line2=""
+for p in ${parts[@]+"${parts[@]}"}; do line2+="${line2:+$SEP}$p"; done
+
+printf '%s\n' "$line1"
+[ -n "$line2" ] && printf '%s\n' "$line2"
+
+# Line 3: skills, lowest priority, dropped when there are none.
+budget=$(( ${COLUMNS:-$DEFAULT_COLUMNS} - EDGE_MARGIN ))
+row=$(skill_lines | skills_row "$budget")
+[ -n "$row" ] && printf '%s%s%s\n' "$DIM" "$row" "$RST"
+exit 0
