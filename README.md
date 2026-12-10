@@ -115,7 +115,7 @@ Details for each agent:
 | Doc | Covers |
 | --- | --- |
 | [docs/agent-commands.md](docs/agent-commands.md) | Native `ccc`, `cpc` and `pic`, secrets and setup checks |
-| [docs/claude-code.md](docs/claude-code.md) | Marketplace setup, the settings seed, `CLAUDE.md` and machine-local custom settings |
+| [docs/claude-code.md](docs/claude-code.md) | Marketplace setup, the settings seed, the status line, `CLAUDE.md` and machine-local custom settings |
 | [docs/copilot-cli.md](docs/copilot-cli.md) | The settings seed: YOLO, Copilot Fusion and its tier |
 | [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
 | [docs/skills.md](docs/skills.md) | Marketplace plugins, standalone skills and the duplicate-skill audit |
