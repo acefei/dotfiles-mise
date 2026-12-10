@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 speak() {
     local step="${1}"
     ps1
