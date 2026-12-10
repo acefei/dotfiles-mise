@@ -6,6 +6,7 @@
 export LC_ALL=en_US.UTF-8
 
 readonly MAX_NAME=14            # longest skill name shown before truncating with "…"
+readonly MAX_SKILL_ROWS=4       # lines the skills list may wrap over before the rest is "+K"
 readonly CTX_WARN=70            # context % where the bar turns yellow
 readonly CTX_CRIT=90            # context % where the bar turns red
 readonly GIT_TTL=5              # seconds to reuse a cached branch lookup
@@ -76,22 +77,30 @@ skill_lines() {
   [ -n "$out" ] && printf '%s\n' "$out"
 }
 
-# Fit "skills(N): a×2, b, c +K" into the width budget; the oldest names are dropped first.
+# Wrap "skills(N): a×2, b, c," over up to MAX_SKILL_ROWS lines, each within the width budget;
+# continuation lines are indented under the first name. Newest-used names come first; anything
+# that still does not fit on the last line is counted as +K.
 skills_row() {
-  awk -v w="$1" -v max="$MAX_NAME" '
+  awk -v w="$1" -v max="$MAX_NAME" -v rows="$MAX_SKILL_ROWS" '
     NF { n = $2; sub(/^[^:]*:/, "", n)
          if (length(n) > max) n = substr(n, 1, max - 1) "…"
          tok[++cnt] = ($1 > 1) ? n "×" $1 : n }
     END { if (cnt == 0) exit
-          used = length("skills(" cnt "): "); shown = 0; out = ""
+          prefix = "skills(" cnt "): "; pad = sprintf("%" length(prefix) "s", "")
+          line = prefix; used = length(prefix); r = 1; empty = 1; out = ""; hidden = 0
           for (i = 1; i <= cnt; i++) {
-            add = (shown ? 2 : 0) + length(tok[i])
-            reserve = (cnt - i > 0) ? 5 : 0          # room for " +NN"
-            if (used + add + reserve > w) break
-            out = out (shown ? ", " : "") tok[i]; used += add; shown++
+            add = (empty ? 0 : 2) + length(tok[i])
+            if (r == rows) lim = w - ((cnt - i > 0) ? 5 : 0)   # room for " +NN"
+            else lim = w - 1                                    # room for the trailing ","
+            if (!empty && used + add > lim) {
+              if (r == rows) { hidden = cnt - i + 1; break }
+              out = out line ",\n"; r++; line = pad; used = length(pad); empty = 1; add = length(tok[i])
+            }
+            line = line (empty ? "" : ", ") tok[i]; used += add; empty = 0
           }
-          hidden = cnt - shown
-          printf "skills(%d):%s%s%s\n", cnt, (shown ? " " out : ""), (hidden ? " +" hidden : ""), "" }'
+          out = out line
+          if (hidden) out = out " +" hidden
+          print out }'
 }
 
 # Line 1: model, folder, branch, worktree, session name.
@@ -119,8 +128,9 @@ for p in ${parts[@]+"${parts[@]}"}; do line2+="${line2:+$SEP}$p"; done
 printf '%s\n' "$line1"
 [ -n "$line2" ] && printf '%s\n' "$line2"
 
-# Line 3: skills, lowest priority, dropped when there are none.
+# Line 3+: skills, lowest priority, dropped when there are none.
 budget=$(( ${COLUMNS:-$DEFAULT_COLUMNS} - EDGE_MARGIN ))
-row=$(skill_lines | skills_row "$budget")
-[ -n "$row" ] && printf '%s%s%s\n' "$DIM" "$row" "$RST"
+skill_lines | skills_row "$budget" | while IFS= read -r row; do
+  printf '%s%s%s\n' "$DIM" "$row" "$RST"
+done
 exit 0

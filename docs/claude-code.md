@@ -29,7 +29,8 @@ three lines under the prompt:
 ```
 [Opus · high] ~/repo (branch) wt:worktree · session-name
 ctx ▓▓▓▓░░░░░░ 42% · 5h 23% resets 3h · $1.23 · +156 −23
-skills(8): grilling, tdd, topcoder, xs-tickets×3, systematic-de… +3
+skills(8): grilling, tdd, topcoder, xs-tickets×3, systematic-de…,
+            xs-hpp, xenrt, dev-koji-flow
 ```
 
 | Line | Shows |
@@ -38,10 +39,11 @@ skills(8): grilling, tdd, topcoder, xs-tickets×3, systematic-de… +3
 | 2 | Context use (yellow from 70%, red from 90%), 5-hour limit with its reset, estimated cost, lines changed |
 | 3 | Skills Claude invoked in this session |
 
-The skills row is the lowest priority and is left out when there are none. Names are listed most recently used first,
-repeats as `×N`, and a plugin prefix such as `xs-core:` is dropped. Names over 14 characters are cut with `…`. The row
-fits the terminal width (`COLUMNS` minus 4): the oldest names are dropped first and shown as `+K`, while `skills(N)`
-always counts every distinct skill.
+The skills list is the lowest priority and is left out when there are none. Names are listed most recently used first,
+repeats as `×N`, and a plugin prefix such as `xs-core:` is dropped. Names over 14 characters are cut with `…`, so two
+long names with the same start look alike. The list wraps onto extra lines that fit the terminal width (`COLUMNS`
+minus 4), indented under the first name, up to `MAX_SKILL_ROWS` lines (4). Only names beyond that are shown as `+K`,
+oldest first, and `skills(N)` always counts every distinct skill.
 
 Things to know:
 
