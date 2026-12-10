@@ -47,6 +47,7 @@ dotfiles/
 │   ├── pi/                      # settings.json, models.json, pi-fff.json, lint/ (ruff, shellcheck, editorconfig)
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
 ├── utility/                     # Scripts symlinked to ~/.local/bin
+├── tests/                       # Tests for the helper scripts (uv run tests/<file>)
 ├── templates/                   # Cloud-init and project starter files
 ├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
 └── .mise/tasks/                 # One executable script per setup-* task

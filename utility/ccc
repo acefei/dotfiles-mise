@@ -2,4 +2,7 @@
 # Claude Code with secrets in env only; add custom settings when both files exist.
 d=$HOME/.claude
 [[ -f $d/settings.json && -f $d/settings-custom.json ]] && set -- --settings "$d/settings-custom.json" "$@"
+# A git worktree under a trusted root skips the "trust this folder" dialog (see claude-trust-worktree). Best effort:
+# without uv or on an error, Claude Code just asks as it always did.
+command -v uv &>/dev/null && { claude-trust-worktree || true; }
 exec secrets exec -- claude "$@"
