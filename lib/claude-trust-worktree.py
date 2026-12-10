@@ -10,7 +10,7 @@ so a worktree per branch would mean one answer per branch. This records that ans
 sit under a designated root (a folder you decided to trust), and drops the entries of folders that are gone, so
 ~/.claude.json holds one entry per worktree that exists.
 
-Roots: $CLAUDE_TRUST_ROOTS (colon-separated), else ~/AIP/worktrees and ~/.herdr/worktrees.
+Roots: $CLAUDE_TRUST_ROOTS (colon-separated), else only ~/.herdr/worktrees, where `herdr worktree create` puts them.
 Only a folder strictly inside a root is trusted, never the root itself or anything a symlink or `..` leads out of it.
 
 usage: claude-trust-worktree [--dry-run] [PATH]    PATH defaults to the current directory
@@ -22,7 +22,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-DEFAULT_ROOTS = ("~/AIP/worktrees", "~/.herdr/worktrees")
+DEFAULT_ROOTS = ("~/.herdr/worktrees",)
 TRUST_KEY = "hasTrustDialogAccepted"
 
 

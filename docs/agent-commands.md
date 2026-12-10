@@ -31,8 +31,8 @@ pic    # secrets exec -- pi
   what agents may use in that store.
 - Run `type -a ccc` if a different `ccc` answers: an older one earlier on your `PATH` wins.
 - Before it starts Claude Code, `ccc` runs `claude-trust-worktree`, which answers the "trust this folder" dialog for
-  a git worktree under a trusted root: `~/AIP/worktrees` and `~/.herdr/worktrees`, or the colon-separated
-  `CLAUDE_TRUST_ROOTS`. Claude Code asks once per git project root, and a trusted parent folder does not cover a
+  a git worktree under a trusted root: only `~/.herdr/worktrees` (where `herdr worktree create` puts worktrees), or
+  the colon-separated `CLAUDE_TRUST_ROOTS`. Claude Code asks once per git project root, and a trusted parent folder does not cover a
   worktree or a clone, so a worktree per branch would mean one answer per branch. The tool writes
   `hasTrustDialogAccepted` for the launch folder and its git root only when they sit strictly inside a root
   (never the root itself, never past a symlink or `..`), and drops the entries of worktrees that are gone, so

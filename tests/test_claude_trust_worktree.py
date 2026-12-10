@@ -72,6 +72,15 @@ class RootRules(Sandbox):
         defaults = tool.roots({})
         self.assertEqual(defaults, tuple(Path(p).expanduser().resolve() for p in tool.DEFAULT_ROOTS))
 
+    def test_default_root_is_only_the_herdr_worktree_folder(self):
+        self.assertEqual(tool.roots({}), ((Path.home() / ".herdr" / "worktrees").resolve(),))
+
+    def test_other_worktree_folders_are_not_trusted_by_default(self):
+        for elsewhere in ("AIP/worktrees/xenrt-1", "XSEng/xenrt", ".herdr/other/x"):
+            self.assertFalse(tool.strictly_inside((Path.home() / elsewhere).resolve(), tool.roots({})), elsewhere)
+        self.assertTrue(tool.strictly_inside((Path.home() / ".herdr/worktrees/repo/worktree-a-1f2e").resolve(),
+                                             tool.roots({})))
+
     def test_root_itself_is_not_trusted(self):
         self.assertFalse(tool.strictly_inside(self.root, (self.root,)))
 
