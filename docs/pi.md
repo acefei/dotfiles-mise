@@ -6,8 +6,9 @@ extensions, and tests the models of `enabledModels` when a key is available. Pi 
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
-Pi gets [Matt Pocock and Accelerator skills](skills.md) directly from their repositories; no marketplace
-registration is needed. Herdr is shared with Claude Code.
+Pi gets [Accelerator skills](skills.md) directly from its repository; no marketplace
+registration is needed. Herdr and Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) are
+shared with Claude Code and Copilot.
 
 ## Settings
 

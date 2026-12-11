@@ -8,9 +8,8 @@ MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/b2fb44151ea2afdfc7a1
 
 SKILL_SETS=(
     "claude-code,pi herdrdev/herdr@2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01 herdr"
-    # Matt publishes the engineering and productivity skills, not the in-progress collection.
-    "pi $MATT_SKILLS_TREE/engineering *"
-    "pi $MATT_SKILLS_TREE/productivity *"
+    # Only Matt's grill-with-docs and the two skills it calls, not his whole collection.
+    "claude-code,pi $MATT_SKILLS_TREE grill-with-docs grilling domain-modeling"
     "pi acefei/agent-accelerator@d8eb6da987b2dce3b8b7bd95b1bfd2442fecf635 *"
 )
 

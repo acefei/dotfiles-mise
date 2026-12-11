@@ -8,18 +8,20 @@ does not uninstall an existing skill or plugin.
 | Marketplace plugins for both Claude Code and Copilot CLI | `MARKETPLACE_PLUGINS` in `lib/agents/plugins.sh` | `<marketplace-name> <owner/repo> <plugin> ...` |
 | Standalone skills via the pinned `skills` CLI | `SKILL_SETS` in `lib/agents/skills.sh` | `<agents,comma-separated> <pinned repo or GitHub tree URL> <skill> ...`; `*` selects all skills at that source |
 
-Use the marketplace name from its manifest, not the repository basename. For example, `mattpocock/skills`
-declares `mattpocock`, so each CLI installs `mattpocock-skills@mattpocock`. The other two marketplaces are
-`acefei/agent-accelerator` (core and dev) and `microsoft/TokenEconomizer` (`tokeneconomizer`).
+Use the marketplace name from its manifest, not the repository basename. For example,
+`acefei/agent-accelerator` declares `agent-accelerator`, so each CLI installs `accelerator-core@agent-accelerator`
+and `accelerator-dev@agent-accelerator`. It is the only marketplace.
 Setup refreshes known catalogs and skips already installed plugins, including disabled ones.
-TokenEconomizer needs Python 3.10+; follow its [quick start](https://github.com/microsoft/TokenEconomizer#quick-start)
-to check status and refresh its tool catalog inside your agent.
 
-Pi installs Matt's engineering and productivity skills and Accelerator's core and dev skills directly
-from pinned Git revisions, not from a marketplace. Only skill files and their supporting files are
-installed, not plugin commands or hooks. Pi discovers them through `~/.pi/agent/skills/dotfiles-mise`;
-they stay outside `~/.agents/skills` so Copilot does not load a second copy alongside its plugins.
-Herdr stays shared between Claude Code and Pi. Pi's native packages are unchanged.
+From [Matt Pocock's skills](https://github.com/mattpocock/skills), only `grill-with-docs` and the two skills it
+calls, `grilling` and `domain-modeling`, are installed, from a pinned revision. The entry names `claude-code,pi`,
+so it installs globally into `~/.agents/skills`, linked into `~/.claude/skills`. Copilot and Pi read
+`~/.agents/skills` too, so all three agents share one copy. Herdr is shared the same way.
+
+Pi installs Accelerator's core and dev skills directly from a pinned Git revision, not from a marketplace.
+Only skill files and their supporting files are installed, not plugin commands or hooks. Pi discovers them
+through `~/.pi/agent/skills/dotfiles-mise`; they stay outside `~/.agents/skills` so Copilot does not load a
+second copy alongside its plugins. Pi's native packages are unchanged.
 
 ## Duplicate audit
 
