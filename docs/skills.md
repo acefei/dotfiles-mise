@@ -18,6 +18,10 @@ calls, `grilling` and `domain-modeling`, are installed, from a pinned revision. 
 so it installs globally into `~/.agents/skills`, linked into `~/.claude/skills`. Copilot and Pi read
 `~/.agents/skills` too, so all three agents share one copy. Herdr is shared the same way.
 
+[Anthropic's `skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) is shared the
+same way, from a pinned revision. It creates, evaluates and tunes skills; its description-tuning loop runs
+`claude -p`, so that part needs Claude Code.
+
 Pi installs Accelerator's core and dev skills directly from a pinned Git revision, not from a marketplace.
 Only skill files and their supporting files are installed, not plugin commands or hooks. Pi discovers them
 through `~/.pi/agent/skills/dotfiles-mise`; they stay outside `~/.agents/skills` so Copilot does not load a

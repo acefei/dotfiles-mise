@@ -7,8 +7,8 @@ file itself (`/model`, `/settings`), so the task never overwrites it. To take a 
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
 Pi gets [Accelerator skills](skills.md) directly from its repository; no marketplace
-registration is needed. Herdr and Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) are
-shared with Claude Code and Copilot.
+registration is needed. Herdr, Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) and
+Anthropic's `skill-creator` are shared with Claude Code and Copilot.
 
 ## Settings
 
