@@ -64,9 +64,9 @@ pi_models_testable() {
     PI_RUN=()
     PI_LIMIT=()
     if command -v timeout &>/dev/null; then
-        PI_LIMIT=(timeout 180)
+        PI_LIMIT=(timeout 300)
     elif command -v gtimeout &>/dev/null; then
-        PI_LIMIT=(gtimeout 180)
+        PI_LIMIT=(gtimeout 300)
     fi
     if [[ -n "${NVIDIA_API_KEY:-}" ]]; then
         echo "Testing the configured NVIDIA models (key from the environment)..."
@@ -87,21 +87,29 @@ pi_models_testable() {
 # Test each model ($1 and on) once. The models of enabledModels are the ones you use every day, so one that fails
 # is a real problem and fails the step.
 pi_test_models() {
-    local model passed=0 failed=0 failures="" start
+    local model passed=0 skipped=0 failed=0 failures="" start output status
     echo "Models to test ($#):"
     for model in "$@"; do
         echo "--- $model"
         start=$SECONDS
-        if ${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null; then
+        if output=$(${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null 2>&1); then
+            printf '%s\n' "$output"
             echo "PASS $model ($((SECONDS - start)) s)"
             passed=$((passed + 1))
         else
-            echo "FAIL $model ($((SECONDS - start)) s)"
-            failed=$((failed + 1))
-            failures="$failures $model"
+            status=$?
+            printf '%s\n' "$output"
+            if grep -Eiq '"status"[[:space:]]*:[[:space:]]*429|(^|[^0-9])429([^0-9]|$).*Too Many Requests|Too Many Requests.*(^|[^0-9])429([^0-9]|$)' <<<"$output"; then
+                echo "SKIP $model (NVIDIA API returned HTTP 429 after retries; exit $status, $((SECONDS - start)) s)"
+                skipped=$((skipped + 1))
+            else
+                echo "FAIL $model ($((SECONDS - start)) s)"
+                failed=$((failed + 1))
+                failures="$failures $model"
+            fi
         fi
     done
-    echo "Model tests: $passed passed, $failed failed"
+    echo "Model tests: $passed passed, $skipped skipped (HTTP 429), $failed failed"
     if [[ $failed -gt 0 ]]; then
         echo "Failed:$failures" >&2
         return 1

@@ -1,0 +1,59 @@
+name: Test Pi models
+
+on:
+  pull_request:
+    paths:
+      - 'agents/pi/**'
+      - 'lib/agents/pi.sh'
+      - 'config/mise/tools.toml'
+      - '.github/workflows/test-pi-models.yml'
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  test-models:
+    name: test Pi models on macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    environment: NVIDIA_API_KEY
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install mise
+        run: |
+          curl -fsSL https://mise.run | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Pi test tools
+        env:
+          MISE_DATA_DIR: ${{ runner.temp }}/mise-data
+        run: |
+          mise trust -y
+          mise install node@lts jq@latest npm:@earendil-works/pi-coding-agent@1.9.1
+
+      - name: Test configured models
+        env:
+          CI: "true"
+          HOME: ${{ runner.temp }}/pi-home
+          MISE_DATA_DIR: ${{ runner.temp }}/mise-data
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          PI_SEED: ${{ github.workspace }}/agents/pi/settings.json
+          MISE_PROJECT_ROOT: ${{ github.workspace }}
+        run: |
+          mise trust -y
+          mise exec node@lts jq@latest npm:@earendil-works/pi-coding-agent@1.9.1 -- bash -e -c '
+            mkdir -p "$HOME/.pi/agent"
+            cp "$PI_SEED" "$HOME/.pi/agent/settings.json"
+            cp "$MISE_PROJECT_ROOT/agents/pi/models.json" "$HOME/.pi/agent/models.json"
+            source lib/agents/pi.sh
+            pi_check_models
+          '

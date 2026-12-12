@@ -6,8 +6,9 @@ extensions, and tests the models of `enabledModels` when a key is available. Pi 
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
-Pi gets [Matt Pocock and Accelerator skills](skills.md) directly from their repositories; no marketplace
-registration is needed. Herdr is shared with Claude Code.
+Pi gets [Accelerator skills](skills.md) directly from its repository; no marketplace
+registration is needed. Herdr, Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) and
+Anthropic's `skill-creator` are shared with Claude Code and Copilot.
 
 ## Settings
 
@@ -43,9 +44,11 @@ Run Pi with the stored key: `secrets exec -- pi`.
 ## Model tests
 
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
-with a 180 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS` or
-`FAIL` with the seconds each took, and fail if one model fails or if `settings.json` or `models.json` is not valid JSON.
-With no key they are skipped.
+with a 300 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS`,
+`SKIP` for a final HTTP 429, or `FAIL` with the seconds each took. Other model errors and invalid `settings.json` or
+`models.json` still fail the test. The seed retries transient errors up to five times, with exponential delays starting
+at 5 s and capped at 30 s. CI runs the check on macOS for pull requests that change `agents/pi/**`, `lib/agents/pi.sh`
+or its tool/workflow config, and weekly; install tests do not send model requests.
 
 ## Extensions
 

@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 
 SKILLS_CLI="skills@1.9.1"
-MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/b2fb44151ea2afdfc7a15b5928eff495285e2dc4/skills"
+MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/v1.3.2/skills"
+# anthropics/skills publishes no release tags, so this one stays pinned to a commit.
+ANTHROPIC_SKILLS_TREE="https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills"
 
-# The herdr entry is the official skill of Herdr, pinned to the commit of the release tag v0.9.5, the Herdr that mise installs now.
-# When Herdr moves to a new release, move the pin to the commit of its tag. It is the same text as `herdr --skill`.
+# The herdr entry is the official skill of Herdr, pinned to the release tag v0.9.5, the Herdr that mise installs now.
+# When Herdr moves to a new release, move the pin to its tag. It is the same text as `herdr --skill`.
 
 SKILL_SETS=(
-    "claude-code,pi herdrdev/herdr@2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01 herdr"
-    # Matt publishes the engineering and productivity skills, not the in-progress collection.
-    "pi $MATT_SKILLS_TREE/engineering *"
-    "pi $MATT_SKILLS_TREE/productivity *"
+    "claude-code,pi herdrdev/herdr@v0.9.5 herdr"
+    # Only Matt's grill-with-docs and the two skills it calls, not his whole collection.
+    "claude-code,pi $MATT_SKILLS_TREE grill-with-docs grilling domain-modeling"
+    # Anthropic's skill-creator writes, evaluates and tunes skills. It bundles its scripts and needs no other skill.
+    "claude-code,pi $ANTHROPIC_SKILLS_TREE skill-creator"
     "pi acefei/agent-accelerator@d8eb6da987b2dce3b8b7bd95b1bfd2442fecf635 *"
 )
 
