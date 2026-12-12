@@ -44,10 +44,11 @@ Run Pi with the stored key: `secrets exec -- pi`.
 ## Model tests
 
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
-with a 180 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS` or
-`FAIL` with the seconds each took, and fail if one model fails or if `settings.json` or `models.json` is not valid JSON.
-With no key they are skipped. In the CI workflow only the macOS job gets the key, so a run calls the API once per model
-instead of once per OS and model, and the Linux jobs skip the tests.
+with a 300 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS`,
+`SKIP` for a final HTTP 429, or `FAIL` with the seconds each took. Other model errors and invalid `settings.json` or
+`models.json` still fail the test. The seed retries transient errors up to five times, with exponential delays starting
+at 5 s and capped at 30 s. CI runs the check on macOS for pull requests that change `agents/pi/**`, `lib/agents/pi.sh`
+or its tool/workflow config, and weekly; install tests do not send model requests.
 
 ## Extensions
 
