@@ -46,7 +46,8 @@ Run Pi with the stored key: `secrets exec -- pi`.
 The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
 with a 180 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS` or
 `FAIL` with the seconds each took, and fail if one model fails or if `settings.json` or `models.json` is not valid JSON.
-With no key they are skipped.
+With no key they are skipped. In the CI workflow only the macOS job gets the key, so a run calls the API once per model
+instead of once per OS and model, and the Linux jobs skip the tests.
 
 ## Extensions
 
