@@ -34,6 +34,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Install Pi test tools
+        env:
+          MISE_DATA_DIR: ${{ runner.temp }}/mise-data
         run: |
           mise trust -y
           mise install node@lts jq@latest npm:@earendil-works/pi-coding-agent@1.9.1
@@ -41,14 +43,17 @@ jobs:
       - name: Test configured models
         env:
           CI: "true"
+          HOME: ${{ runner.temp }}/pi-home
+          MISE_DATA_DIR: ${{ runner.temp }}/mise-data
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          PI_AGENT_DIR: ${{ runner.temp }}/pi-agent
-          PI_SEED_DIR: ${{ github.workspace }}/agents/pi
           PI_SEED: ${{ github.workspace }}/agents/pi/settings.json
           MISE_PROJECT_ROOT: ${{ github.workspace }}
         run: |
-          mkdir -p "$PI_AGENT_DIR"
-          cp "$PI_SEED" "$PI_AGENT_DIR/settings.json"
-          cp "$PI_SEED_DIR/models.json" "$PI_AGENT_DIR/models.json"
-          source lib/agents/pi.sh
-          pi_check_models
+          mise trust -y
+          mise exec node@lts jq@latest npm:@earendil-works/pi-coding-agent@1.9.1 -- bash -e -c '
+            mkdir -p "$HOME/.pi/agent"
+            cp "$PI_SEED" "$HOME/.pi/agent/settings.json"
+            cp "$MISE_PROJECT_ROOT/agents/pi/models.json" "$HOME/.pi/agent/models.json"
+            source lib/agents/pi.sh
+            pi_check_models
+          '
