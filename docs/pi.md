@@ -14,8 +14,8 @@ Anthropic's `skill-creator` are shared with Claude Code and Copilot.
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| `defaultModel` | `nvidia/nemotron-3-ultra-550b-a55b` | The largest free model (550B, 1M context) |
-| `enabledModels` | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` and `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | Cycle with Ctrl+P. Two models: one for coding (Nemotron 3 Ultra, the largest free model: 550B, 1M context), one for vision and language (Nemotron 3.5 Super VL: 120B, takes images, 1.0M context) |
+| `defaultModel` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | The one model of `enabledModels` (120B, takes images, 1.0M context) |
+| `enabledModels` | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | What Ctrl+P cycles through. One model: Nemotron 3.5 Super VL (120B, takes images, 1.0M context). Nemotron 3 Ultra (550B) is left out: its CI model test got HTTP 429 (Too Many Requests) from the NVIDIA API |
 | `defaultThinkingLevel` | `high` | Pi's default is `medium` |
 
 To cycle through another model, add `nvidia/<id>` to `enabledModels`, with the id as `pi --list-models nvidia` shows it. A glob needs
