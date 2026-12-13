@@ -14,12 +14,12 @@ and `accelerator-dev@agent-accelerator`. It is the only marketplace.
 Setup refreshes known catalogs and skips already installed plugins, including disabled ones.
 
 From [Matt Pocock's skills](https://github.com/mattpocock/skills), only `grill-with-docs` and the two skills it
-calls, `grilling` and `domain-modeling`, are installed, from a pinned revision. The entry names `claude-code,pi`,
+calls, `grilling` and `domain-modeling`, are installed, unpinned, from the default branch. The entry names `claude-code,pi`,
 so it installs globally into `~/.agents/skills`, linked into `~/.claude/skills`. Copilot and Pi read
 `~/.agents/skills` too, so all three agents share one copy. Herdr is shared the same way.
 
 [Anthropic's `skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) is shared the
-same way, from a pinned revision. It creates, evaluates and tunes skills; its description-tuning loop runs
+same way, unpinned, from the default branch. It creates, evaluates and tunes skills; its description-tuning loop runs
 `claude -p`, so that part needs Claude Code.
 
 Pi installs Accelerator's core and dev skills directly from a pinned Git revision, not from a marketplace.

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 SKILLS_CLI="skills@1.9.1"
-MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/v1.3.2/skills"
-# anthropics/skills publishes no release tags, so this one stays pinned to a commit.
-ANTHROPIC_SKILLS_TREE="https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills"
+# Matt's and Anthropic's skills are not pinned: they follow the default branch, so a rerun picks up new versions.
+MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/main/skills"
+ANTHROPIC_SKILLS_TREE="https://github.com/anthropics/skills/tree/main/skills"
 
 # The herdr entry is the official skill of Herdr, pinned to the release tag v0.9.5, the Herdr that mise installs now.
 # When Herdr moves to a new release, move the pin to its tag. It is the same text as `herdr --skill`.
