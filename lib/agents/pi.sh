@@ -58,7 +58,7 @@ PI_LIMIT=()
 # Succeeds when the model tests can run. When they cannot, it says why and fails.
 pi_models_testable() {
     if [[ "${CI:-}" != "true" && "${PI_TEST_MODELS:-}" != "1" ]]; then
-        echo "Model tests skipped (they call the NVIDIA API once per model). Run them with PI_TEST_MODELS=1."
+        echo "Model test skipped (it calls the NVIDIA API). Run it with PI_TEST_MODELS=1."
         return 1
     fi
     PI_RUN=()
@@ -69,9 +69,9 @@ pi_models_testable() {
         PI_LIMIT=(gtimeout 300)
     fi
     if [[ -n "${NVIDIA_API_KEY:-}" ]]; then
-        echo "Testing the configured NVIDIA models (key from the environment)..."
+        echo "Testing the default NVIDIA model (key from the environment)..."
     elif command -v secrets &>/dev/null && secrets get NVIDIA_API_KEY &>/dev/null; then
-        echo "Testing the configured NVIDIA models (key from the secrets store)..."
+        echo "Testing the default NVIDIA model (key from the secrets store)..."
         PI_RUN=(secrets exec --)
     else
         echo "No NVIDIA_API_KEY in the environment or the secrets store, skipping the model tests."
@@ -84,8 +84,7 @@ pi_models_testable() {
     fi
 }
 
-# Test each model ($1 and on) once. The models of enabledModels are the ones you use every day, so one that fails
-# is a real problem and fails the step.
+# Test each model ($1 and on) once. A model that fails, other than with a final HTTP 429, fails the step.
 pi_test_models() {
     local model passed=0 skipped=0 failed=0 failures="" start output status
     echo "Models to test ($#):"
@@ -116,10 +115,10 @@ pi_test_models() {
     fi
 }
 
-# Test the models of enabledModels, as written there: the ones you cycle through with Ctrl+P.
+# Test only the default model (defaultProvider/defaultModel): one NVIDIA request shows that Pi can reach the API.
 pi_check_models() {
     pi_models_testable || return 0
-    local settings="$PI_AGENT_DIR/settings.json" models_json="$PI_AGENT_DIR/models.json" model models=()
+    local settings="$PI_AGENT_DIR/settings.json" models_json="$PI_AGENT_DIR/models.json" model
     [[ -f "$settings" ]] || settings="$PI_SEED"
     if ! jq empty "$settings"; then
         echo "$settings is not valid JSON" >&2
@@ -129,14 +128,13 @@ pi_check_models() {
         echo "$models_json is not valid JSON" >&2
         return 1
     fi
-    while IFS= read -r model; do
-        models+=("$model")
-    done < <(jq -r '.enabledModels[]?' "$settings")
-    if [[ ${#models[@]} -eq 0 ]]; then
-        echo "No enabledModels in $settings, so there is no model to test."
+    model=$(jq -r 'if (.defaultProvider // "") != "" and (.defaultModel // "") != ""
+        then "\(.defaultProvider)/\(.defaultModel)" else empty end' "$settings")
+    if [[ -z "$model" ]]; then
+        echo "No defaultProvider or defaultModel in $settings, so there is no model to test."
         return 0
     fi
-    pi_test_models "${models[@]}"
+    pi_test_models "$model"
 }
 
 setup_pi() {
