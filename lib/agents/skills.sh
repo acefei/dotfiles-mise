@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 
 SKILLS_CLI="skills@1.9.1"
-# Matt's and Anthropic's skills are not pinned: they follow the default branch, so a rerun picks up new versions.
+# No skill is pinned: every source follows its default branch, so a rerun picks up new versions. Only the skills CLI
+# above is pinned.
 MATT_SKILLS_TREE="https://github.com/mattpocock/skills/tree/main/skills"
 ANTHROPIC_SKILLS_TREE="https://github.com/anthropics/skills/tree/main/skills"
 
-# The herdr entry is the official skill of Herdr, pinned to the release tag v0.9.5, the Herdr that mise installs now.
-# When Herdr moves to a new release, move the pin to its tag. It is the same text as `herdr --skill`.
-
 SKILL_SETS=(
-    "claude-code,pi herdrdev/herdr@v0.9.5 herdr"
+    # The official skill of Herdr. On the default branch it can be newer than the Herdr that mise installs;
+    # `herdr --skill` prints the text of the installed version.
+    "claude-code,pi herdrdev/herdr herdr"
     # Only Matt's grill-with-docs and the two skills it calls, not his whole collection.
     "claude-code,pi $MATT_SKILLS_TREE grill-with-docs grilling domain-modeling"
     # Anthropic's skill-creator writes, evaluates and tunes skills. It bundles its scripts and needs no other skill.
     "claude-code,pi $ANTHROPIC_SKILLS_TREE skill-creator"
-    "pi acefei/agent-accelerator@d8eb6da987b2dce3b8b7bd95b1bfd2442fecf635 *"
+    "pi acefei/agent-accelerator *"
 )
 
 install_skill_set() (

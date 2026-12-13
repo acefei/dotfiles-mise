@@ -6,7 +6,7 @@ does not uninstall an existing skill or plugin.
 | What to install | Where to edit | Entry format |
 | --- | --- | --- |
 | Marketplace plugins for both Claude Code and Copilot CLI | `MARKETPLACE_PLUGINS` in `lib/agents/plugins.sh` | `<marketplace-name> <owner/repo> <plugin> ...` |
-| Standalone skills via the pinned `skills` CLI | `SKILL_SETS` in `lib/agents/skills.sh` | `<agents,comma-separated> <pinned repo or GitHub tree URL> <skill> ...`; `*` selects all skills at that source |
+| Standalone skills via the pinned `skills` CLI | `SKILL_SETS` in `lib/agents/skills.sh` | `<agents,comma-separated> <repo or GitHub tree URL> <skill> ...`; `*` selects all skills at that source |
 
 Use the marketplace name from its manifest, not the repository basename. For example,
 `acefei/agent-accelerator` declares `agent-accelerator`, so each CLI installs `accelerator-core@agent-accelerator`
@@ -22,7 +22,7 @@ so it installs globally into `~/.agents/skills`, linked into `~/.claude/skills`.
 same way, unpinned, from the default branch. It creates, evaluates and tunes skills; its description-tuning loop runs
 `claude -p`, so that part needs Claude Code.
 
-Pi installs Accelerator's core and dev skills directly from a pinned Git revision, not from a marketplace.
+Pi installs Accelerator's core and dev skills directly from the default branch, not from a marketplace.
 Only skill files and their supporting files are installed, not plugin commands or hooks. Pi discovers them
 through `~/.pi/agent/skills/dotfiles-mise`; they stay outside `~/.agents/skills` so Copilot does not load a
 second copy alongside its plugins. Pi's native packages are unchanged.
