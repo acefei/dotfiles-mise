@@ -1,27 +1,17 @@
 name: Installation on Various OS
 
 on:
-  push:
-    paths:
-      - 'install.sh'
-      - 'mise.toml'
-      - '.mise/tasks/**'
-      - 'lib/agents/**'
-      - 'agents/**'
-      - 'config/**'
-      - 'shell/**'
-      - '.github/workflows/test-install.yml'
   pull_request:
     paths:
       - 'install.sh'
       - 'mise.toml'
       - '.mise/tasks/**'
-      - 'lib/agents/**'
+      - 'lib/**'
       - 'agents/**'
       - 'config/**'
       - 'shell/**'
+      - 'utility/**'
       - '.github/workflows/test-install.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,7 +26,7 @@ jobs:
     container:
       image: ${{ matrix.container_image }}
     timeout-minutes: 60
-    environment: NVIDIA_API_KEY
+    # No NVIDIA_API_KEY here: the Pi model tests call the NVIDIA API, so only the macOS job runs them.
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +55,6 @@ jobs:
           CI: "true"
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           bash ./install.sh
 

@@ -2,12 +2,13 @@
 
 [Pi](https://github.com/earendil-works/pi) comes from `config/mise/tools.toml` (`mise install`).
 The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, installs the
-extensions, and tests the models of `enabledModels` when a key is available. Pi rewrites its settings
+extensions, and tests the default model when a key is available. Pi rewrites its settings
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.
 
-Pi gets [Matt Pocock and Accelerator skills](skills.md) directly from their repositories; no marketplace
-registration is needed. Herdr is shared with Claude Code.
+Pi gets [Accelerator skills](skills.md) directly from its repository; no marketplace
+registration is needed. Herdr, Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) and
+Anthropic's `skill-creator` are shared with Claude Code and Copilot.
 
 ## Settings
 
@@ -42,10 +43,12 @@ Run Pi with the stored key: `secrets exec -- pi`.
 
 ## Model tests
 
-The model tests call the NVIDIA API once per model, so they run only in CI or with `PI_TEST_MODELS=1`, each
-with a 180 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS` or
-`FAIL` with the seconds each took, and fail if one model fails or if `settings.json` or `models.json` is not valid JSON.
-With no key they are skipped.
+The model test calls the NVIDIA API, so it runs only in CI or with `PI_TEST_MODELS=1`, with a 300 s limit where
+`timeout` exists. It tests only the default model (`defaultProvider`/`defaultModel`), not every model of
+`enabledModels`, and prints `PASS`, `SKIP` for a final HTTP 429, or `FAIL` with the seconds it took. Other model errors
+and invalid `settings.json` or `models.json` still fail the test. The seed retries transient errors up to five times,
+with exponential delays starting at 5 s and capped at 30 s. CI runs the check in the macOS install job, on each push to
+a pull request that changes the setup files; the Linux install jobs have no key and send no model requests.
 
 ## Extensions
 

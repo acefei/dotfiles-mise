@@ -3,8 +3,6 @@
 # Marketplace name (from its manifest), GitHub repository, plugins to install.
 MARKETPLACE_PLUGINS=(
     "agent-accelerator acefei/agent-accelerator accelerator-core accelerator-dev"
-    "mattpocock mattpocock/skills mattpocock-skills"
-    "tokeneconomizer microsoft/TokenEconomizer tokeneconomizer"
 )
 
 install_marketplace_plugins() {
