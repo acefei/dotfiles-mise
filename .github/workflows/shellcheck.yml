@@ -1,15 +1,10 @@
 name: ShellCheck
 
 on:
-  push:
-    paths:
-      - 'utility/**'
-      - '.github/workflows/shellcheck.yml'
   pull_request:
     paths:
       - 'utility/**'
       - '.github/workflows/shellcheck.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read

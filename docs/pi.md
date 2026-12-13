@@ -47,8 +47,8 @@ The model tests call the NVIDIA API once per model, so they run only in CI or wi
 with a 300 s limit where `timeout` exists. They test every model of `enabledModels`, as written there, print `PASS`,
 `SKIP` for a final HTTP 429, or `FAIL` with the seconds each took. Other model errors and invalid `settings.json` or
 `models.json` still fail the test. The seed retries transient errors up to five times, with exponential delays starting
-at 5 s and capped at 30 s. CI runs the check on macOS for pull requests that change `agents/pi/**`, `lib/agents/pi.sh`
-or its tool/workflow config, and weekly; install tests do not send model requests.
+at 5 s and capped at 30 s. CI runs the check in the macOS install job, on each push to a pull request that changes
+the setup files; the Linux install jobs have no key and send no model requests.
 
 ## Extensions
 
