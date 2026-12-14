@@ -1,7 +1,8 @@
 # Pi Coding Agent (NVIDIA NIM)
 
 [Pi](https://github.com/earendil-works/pi) comes from `config/mise/tools.toml` (`mise install`).
-The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, installs the
+The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, links
+`~/.pi/agent/AGENTS.md` to the shared [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd), installs the
 extensions, and tests the default model when a key is available. Pi rewrites its settings
 file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
 repo, delete `~/.pi/agent/settings.json` and run the task again.

@@ -18,6 +18,7 @@ pi_seed() {
     copy_once "$PI_SEED" "$PI_AGENT_DIR/settings.json" || return 1
     copy_once "$PI_SEED_DIR/models.json" "$PI_AGENT_DIR/models.json" || return 1
     copy_once "$PI_SEED_DIR/pi-fff.json" "$PI_AGENT_DIR/pi-fff.json" || return 1
+    link_config "$AGENTS_MD" "$PI_AGENT_DIR/AGENTS.md" || return 1
     copy_once "$PI_SEED_DIR/lint/ruff.toml" "$HOME/ruff.toml" || return 1
     copy_once "$PI_SEED_DIR/lint/shellcheckrc" "$HOME/.shellcheckrc" || return 1
     copy_once "$PI_SEED_DIR/lint/editorconfig" "$HOME/.editorconfig" || return 1
