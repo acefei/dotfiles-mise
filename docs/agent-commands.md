@@ -63,7 +63,25 @@ mode, allow the exact read-only command rather than granting unrestricted tool a
 
 ## Agent config is copied once
 
-Every agent step follows one rule: if no file of that name exists, copy the seed from this repo; if one
+Every agent step follows one rule, except for the [shared instructions](#shared-instructions-agentsmd): if no file
+of that name exists, copy the seed from this repo; if one
 exists, leave it alone. That covers the settings of Claude Code, Copilot CLI and Pi, `CLAUDE.md`, the Pi lint
 files and the Herdr config. To take a newer seed, delete your file and run `mise run setup-agents` again.
 Plugins and packages are still installed on every run: they add to the agent, they do not overwrite a file.
+
+## Shared instructions (AGENTS.md)
+
+[`agents/AGENTS.md`](../agents/AGENTS.md) holds your personal instructions for every project: what an agent can do
+without asking, what needs your yes first (every remote write, commits, destructive git), what it must never do, and
+how to work. Only you write it, so it is not copied: an edit in the repo is live in the next session of every agent.
+
+| Agent | Loads it from | How `setup-agents` wires it |
+| --- | --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` | Appends `@<repo>/agents/AGENTS.md` once (`ensure_line`); Claude Code reads an `AGENTS.md` only as project instructions, and only when the project has no `CLAUDE.md` |
+| Copilot CLI | `~/.copilot/copilot-instructions.md` (`$COPILOT_HOME` when set) | Symlink (`link_config`) |
+| Pi | `~/.pi/agent/AGENTS.md` | Symlink (`link_config`) |
+
+Copilot CLI does not read `~/AGENTS.md` or `~/.copilot/AGENTS.md`; `copilot instruction list` shows what it loads.
+An existing file at a symlink path is moved to `<file>.backup` once. These are instructions, not enforcement: Copilot
+starts in YOLO mode (see [copilot-cli.md](copilot-cli.md)), so to block a command outright use a deny rule such as
+`--deny-tool='shell(git push)'`.
