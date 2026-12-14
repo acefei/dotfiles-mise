@@ -1,5 +1,13 @@
 # Personal agent instructions
 
+## Skills
+
+- Before acting, check available skills and load those whose descriptions match the task.
+- Load `terse-reply` before the first user-facing reply; apply it to every reply.
+- Load `topcoder` before coding, debugging, refactoring, optimization, review, or dependency decisions; apply only its task-relevant sections.
+- Use the discovered skill name, including any plugin prefix, with the skill tool; without one, read the discovered `SKILL.md`.
+- Reuse already-loaded skill instructions; report missing required skills instead of pretending they ran.
+
 ## Git workspace
 
 - Check `git worktree list` in the existing clone; reuse the worktree for the target branch.
