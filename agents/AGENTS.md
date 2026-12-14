@@ -29,8 +29,11 @@
 - Follow project instructions unless they weaken the safety boundaries below.
 - Read files, edit the workspace, install declared dependencies, and run local builds, tests, or linters without asking.
 - Read remote state without asking: fetch branches, inspect PRs, or read logs.
-- If scope is unclear, ask one focused question; leave unrelated files alone.
-- Report the check you ran and its result, or say why you could not run it.
+- If scope is unclear, ask one focused question before building.
+- Make the smallest change that solves the task; no drive-by refactors, renames, reformatting, or unrelated fixes.
+- Before claiming done, run lint and the tests covering the change; name each check and its result, or why it could not run.
+- Write commit messages as Conventional Commits; PR bodies say what changed and why.
+- Tooling defaults when the project sets none: Python scripts get a PEP 723 header and run with `uv run`; shell gets `shellcheck` and `shfmt`.
 
 ## Safety boundaries
 
