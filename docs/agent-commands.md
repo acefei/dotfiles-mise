@@ -17,7 +17,7 @@ cpc    # secrets exec -- copilot
 pic    # secrets exec -- pi
 ```
 
-- `ccc` adds `--settings "$HOME/.claude/settings-custom.json"` only when both that file and
+- `ccc` adds `--settings "$HOME/.claude/settings.local.json"` only when both that file and
   `$HOME/.claude/settings.json` exist. See [Claude custom settings](claude-code.md#custom-settings).
   `cpc` and `pic` do not read these Claude settings.
 - `secrets exec --` decrypts the sops store into the environment of the agent, and nowhere else: not your
