@@ -19,6 +19,12 @@ file is a copy, not a link, and the step never overwrites it. To take new defaul
 | `session.resume_agents_on_restore` | `true` | Reopen Pi panes (and Claude Code panes, if its integration is installed) in their own conversation after a restart |
 | `experimental.pane_history` | `false` | Pane history on disk can hold secrets |
 
-For one task per branch, `herdr worktree create --cwd <repo> --branch <name>` makes a git worktree and a
-workspace for it, so your main checkout stays untouched; `herdr worktree remove` cleans up. `herdr --help`
-and `herdr --default-config` list every command and key.
+For one task per branch, create or reuse a plain Git worktree under the primary checkout's
+`.git-worktree/<branch>` directory before opening it in Herdr. Verify the destination is ignored and preserve
+the original checkout's branch, index and changes; never edit or commit `.gitignore` just to create a worktree.
+
+Use `herdr-router` to select the TUI or desktop app and read its installed manual. Pass the prepared path
+explicitly when opening a workspace, space or terminal. The desktop app's default worktree directory is
+`~/.herdr/worktrees`, not this repo's convention; do not use its automatic worktree creation for agent tasks.
+For example, the desktop app accepts `herdr-app do space.new --name <task> --folder <worktree-path>`.
+Opening a space does not authorize resetting a checkout, removing a worktree or restarting Herdr.
