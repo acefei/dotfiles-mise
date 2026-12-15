@@ -1,6 +1,35 @@
 #!/usr/bin/env bash
 # Steps of the setup-shell task: bash 5+ and the completions.
 
+remove_legacy_shell_lines() {
+    local file=$1 tmp line value changed=0
+    [[ -f "$file" ]] || return 0
+
+    tmp=$(mktemp "${file}.XXXXXX") || return 1
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+            source\ */shell/dynamic_source_all)
+                changed=1
+                continue
+                ;;
+            export\ DOTFILES=*)
+                value=${line#export DOTFILES=}
+                value=${value#\"}
+                value=${value%\"}
+                case "$value" in
+                    */dotfiles-mise) changed=1; continue ;;
+                esac
+                ;;
+        esac
+        printf '%s\n' "$line"
+    done < "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+
+    if (( changed )); then
+        cat "$tmp" > "$file" || { rm -f "$tmp"; return 1; }
+        echo "Removed stale dotfiles-mise shell setup from $file"
+    fi
+    rm -f "$tmp"
+}
 # Build the autotools tarball at $1 (unpacked by `tar -x$2` into the folder $3) and install it into ~/.local.
 # Call it as a plain command, so the `set -e` of run_steps stays on inside it.
 build_into_local() {
@@ -33,6 +62,7 @@ setup_bash() {
     # One line into each, so anything else you keep there survives. Login shells
     # read .bash_profile, other interactive shells read .bashrc.
     for rc in "$HOME/.bash_profile" "$HOME/.bashrc"; do
+        remove_legacy_shell_lines "$rc"
         ensure_line "source $MISE_PROJECT_ROOT/shell/profile" "$rc"
     done
 
