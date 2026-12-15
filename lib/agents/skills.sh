@@ -118,18 +118,17 @@ audit_claude_plugins() {
         echo "claude or jq not found: Claude plugin skills are not audited"
         return 0
     fi
-    local id path manifest skill declared
+    local id path manifest skill skills
     while IFS=$'\t' read -r id path; do
+        # The skills its plugin.json lists, else those its marketplace entry declares, else every folder in skills/.
         manifest="$path/.claude-plugin/plugin.json"
-        declared=$(audit_marketplace_skills "$id")
-        if [[ -f "$manifest" ]] && [[ -n "$(jq -r '.skills[]? // empty' "$manifest")" ]]; then
+        skills=""
+        [[ -f "$manifest" ]] && skills=$(jq -r '.skills[]? // empty' "$manifest")
+        [[ -n "$skills" ]] || skills=$(audit_marketplace_skills "$id")
+        if [[ -n "$skills" ]]; then
             while IFS= read -r skill; do
                 audit_add_skill "claude-plugin:$id" "$path/${skill#./}"
-            done < <(jq -r '.skills[]?' "$manifest")
-        elif [[ -n "$declared" ]]; then
-            while IFS= read -r skill; do
-                audit_add_skill "claude-plugin:$id" "$path/${skill#./}"
-            done <<<"$declared"
+            done <<<"$skills"
         else
             audit_add_children "claude-plugin:$id" "$path/skills"
         fi

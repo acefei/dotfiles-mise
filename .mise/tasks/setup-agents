@@ -9,12 +9,4 @@ for part in common plugins vscode claude copilot pi herdr skills; do
     source "$MISE_PROJECT_ROOT/lib/agents/$part.sh"
 done
 
-failed=()
-for step in setup_vscode setup_claude setup_copilot setup_pi setup_herdr setup_skills; do
-    "$step" || failed+=("$step")
-done
-
-if [[ ${#failed[@]} -gt 0 ]]; then
-    echo "Failed steps: ${failed[*]}" >&2
-    exit 1
-fi
+run_steps setup_vscode setup_claude setup_copilot setup_pi setup_herdr setup_skills

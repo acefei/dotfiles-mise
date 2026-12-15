@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-# GitHub Copilot CLI (the `copilot` command behind `cpc`), not the VS Code extension. This function has no `set -e`
-# around it (setup-agents runs the steps without one), so each command that can fail returns on its own.
+# GitHub Copilot CLI (the `copilot` command behind `cpc`), not the VS Code extension.
 setup_copilot() {
     if ! command -v copilot &>/dev/null; then
         skip_or_fail "Copilot CLI not found. Run: mise install"

@@ -4,12 +4,9 @@
 The Pi step seeds `~/.pi/agent/settings.json`, `models.json` and `pi-fff.json` once from `agents/pi/`, links
 `~/.pi/agent/AGENTS.md` to the shared [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd), installs the
 extensions, and tests the default model when a key is available. Pi rewrites its settings
-file itself (`/model`, `/settings`), so the task never overwrites it. To take a new model list from the
-repo, delete `~/.pi/agent/settings.json` and run the task again.
+file itself (`/model`, `/settings`), so the seeds are [copied once](config-strategy.md).
 
-Pi gets [Accelerator skills](skills.md) directly from its repository; no marketplace
-registration is needed. Herdr, Matt Pocock's `grill-with-docs` (with `grilling` and `domain-modeling`) and
-Anthropic's `skill-creator` are shared with Claude Code and Copilot.
+Pi's skills, and those it shares with Claude Code and Copilot, are in [skills.md](skills.md).
 
 ## Settings
 
@@ -70,9 +67,7 @@ dependency `@ast-grep/cli`; Pi still starts. In Pi, `/lens-tools` shows which to
 ## Extra models (`models.json`)
 
 Pi knows a fixed catalog of models per provider (`pi --list-models nvidia`), and `enabledModels` can only pick
-from it. `~/.pi/agent/models.json` adds models the catalog lacks. The task seeds it once from
-`agents/pi/models.json`, like `settings.json`; to take a new seed from the repo, delete the file and run the
-task again.
+from it. `~/.pi/agent/models.json` adds models the catalog lacks; it is seeded once from `agents/pi/models.json`.
 
 Use `models.json` when:
 

@@ -63,21 +63,6 @@ myip() # Get IP adress on ethernet.
     ip a s $(ip r | sed -n '/^default/s/.*\(dev [^ ]*\).*/\1/p') | sed -n '/inet/s/.*inet \([^\/]*\).*/\1/p'
 }
 
-ii()   # Get current host related info.
-{
-    echo -e "\nYou are logged on ${BRed}$HOST"
-    echo -e "\n${BRed}Additionnal information:$NC " ; uname -a
-    echo -e "\n${BRed}Users logged on:$NC " ; w -hs |
-             cut -d " " -f1 | sort | uniq
-    echo -e "\n${BRed}Current date :$NC " ; date
-    echo -e "\n${BRed}Machine stats :$NC " ; uptime
-    echo -e "\n${BRed}Memory stats :$NC " ; free
-    echo -e "\n${BRed}Diskspace :$NC " ; mydf / $HOME
-    echo -e "\n${BRed}Local IP Address :$NC" ; my_ip
-    echo -e "\n${BRed}Open connections :$NC "; netstat -pan --inet;
-    echo
-}
-
 #-------------------------------------------------------------
 # Misc utilities:
 #-------------------------------------------------------------
@@ -89,15 +74,6 @@ repeat()  # Repeat n times command.
     for ((i=1; i <= max ; i++)); do  # --> C-like syntax
         eval "$@";
     done
-}
-
-ask()  # See 'killps' for example of use.
-{
-    echo -n "$@" '[y/n] ' ; read ans
-    case "$ans" in
-        y*|Y*) return 0 ;;
-        *) return 1 ;;
-    esac
 }
 
 # Print one of this repo's docs. Used by the *-help aliases.
@@ -165,26 +141,27 @@ my_branchs() {
 	done
 }
 
-_prune_git_tags() (
-    local tags tag
-    tags=$1
-
-    ECHO=''
-    for tag in $tags; do
+# Delete each name in $1 (split on whitespace) with `git <rest of args> <name>` and on origin, in parallel.
+_git_delete_everywhere() {
+    local names=$1 name
+    shift
+    for name in $names; do
         {
-            $ECHO git tag -d ${tag} ||:
-            $ECHO git push origin --delete ${tag} ||:
-            echo "---> Success to delete ${tag}"
+            git "$@" "$name" ||:
+            git push origin --delete "$name" ||:
+            echo "---> Success to delete $name"
         }&
     done
     wait
+}
+
+_prune_git_tags() (
+    _git_delete_everywhere "$1" tag -d
 )
 alias pgt=_prune_git_tags
 
 _prune_git_branchs() (
-    local branchs branch
-
-    branchs=$1
+    local branchs=$1
     if [ "$branchs" = "$(git branch --show-current)" ];then
         echo "Can't remove $branchs in the same branch"
         exit 1
@@ -198,15 +175,7 @@ _prune_git_branchs() (
         branchs=$(my_branchs)
     fi
 
-    ECHO=''
-    for branch in $branchs; do
-        {
-            $ECHO git branch -D ${branch} ||:
-            $ECHO git push origin --delete ${branch} ||:
-            echo "---> Success to delete ${branch}"
-        }&
-    done
-    wait
+    _git_delete_everywhere "$branchs" branch -D
 )
 alias pgb=_prune_git_branchs
 

@@ -9,17 +9,9 @@ Three commands start the coding agents natively on Linux or macOS, with your sec
 | `pic` | `pi` |
 
 The launchers live in [`utility/`](../utility/), which `setup-dotfiles` links into `~/.local/bin`.
-Each delegates to `secrets exec -- <agent>`:
+Each delegates to `secrets exec -- <agent>`.
 
-```bash
-ccc    # secrets exec -- claude, with custom settings when present
-cpc    # secrets exec -- copilot
-pic    # secrets exec -- pi
-```
-
-- `ccc` adds `--settings "$HOME/.claude/settings.local.json"` only when both that file and
-  `$HOME/.claude/settings.json` exist. See [Claude custom settings](claude-code.md#custom-settings).
-  `cpc` and `pic` do not read these Claude settings.
+- `ccc` also passes `~/.claude/settings.local.json` when both it and `settings.json` exist; see [Claude custom settings](claude-code.md#custom-settings).
 - `secrets exec --` decrypts the sops store into the environment of the agent, and nowhere else: not your
   shell, not other commands (see [secrets.md](secrets.md)).
 - `"$@"` hands every argument over unchanged, so `ccc -p "list my hosts"` sends one prompt. Without the quotes
@@ -61,13 +53,8 @@ read-only command against the live service and inspect its actual tool output. A
 does not prove it ran the command: it may have reported that permission was denied. In non-interactive
 mode, allow the exact read-only command rather than granting unrestricted tool access.
 
-## Agent config is copied once
-
-Every agent step follows one rule, except for the [shared instructions](#shared-instructions-agentsmd): if no file
-of that name exists, copy the seed from this repo; if one
-exists, leave it alone. That covers the settings of Claude Code, Copilot CLI and Pi, `CLAUDE.md`, the Pi lint
-files and the Herdr config. To take a newer seed, delete your file and run `mise run setup-agents` again.
-Plugins and packages are still installed on every run: they add to the agent, they do not overwrite a file.
+Every agent config except `AGENTS.md` is [copied once](config-strategy.md): to take a newer seed, delete your file and run
+`mise run setup-agents` again. Plugins and packages are installed on every run: they add to the agent.
 
 ## Shared instructions (AGENTS.md)
 

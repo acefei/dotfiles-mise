@@ -6,9 +6,8 @@ tells you which one waits for you. The Herdr step of `mise run setup-agents` run
 Herdr integration for Pi (a Pi extension). Herdr shows every agent's state (working, idle or blocked) on its own.
 The Claude Code integration is not installed: it only adds a SessionStart hook that reports the session, so a Claude
 pane can be reopened in its own conversation after a restart. Add it with `herdr integration install claude`, and
-remove it with `herdr integration uninstall claude`. Herdr rewrites its config (after the first-run screen it adds `onboarding = false`), so the
-file is a copy, not a link, and the step never overwrites it. To take new defaults from the repo, delete
-`~/.config/herdr/config.toml` and run `mise run setup-agents` again. You start Herdr yourself with `herdr`.
+remove it with `herdr integration uninstall claude`. Herdr rewrites its config (after the first-run screen it adds
+`onboarding = false`), so the file is [copied once](config-strategy.md). You start Herdr yourself with `herdr`.
 
 | Key | Value | Why |
 | --- | --- | --- |

@@ -29,40 +29,33 @@ _wt_repo_root() {
 # Usage: wtc <branch> [path] [base-branch]
 _wt_create() {
     local branch=${1:?Usage: wtc <branch> [path] [base-branch]}
-    local repo_root path base target_commit reply
-    
-    # Resolve git repo root
+    local repo_root path current base commit question reply add
+
     repo_root=$(_wt_repo_root) || return 1
     path=${2:-"$repo_root/.git-worktree/$branch"}
     mkdir -p "$(dirname "$path")"
-    
-    # Log current state
-    local current=$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+
+    current=$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
     echo "From: $current@$(git rev-parse --short HEAD 2>/dev/null), Worktree: $path"
-    
-    # Determine if branch exists and resolve base
+
+    # An existing branch is checked out as is; a new one starts from [base-branch], else the current branch.
     if git show-ref --verify --quiet "refs/heads/$branch" 2>/dev/null \
         || git show-ref --verify --quiet "refs/remotes/origin/$branch" 2>/dev/null; then
-        base="$branch"
-        target_commit=$(git rev-parse --short "$base" 2>/dev/null || echo "unknown")
-        echo "Using existing branch: $branch@$target_commit"
-        read -r -p "Create worktree at '$path' from '$branch@$target_commit'? [y/N] " reply
-        [[ "$reply" =~ ^(y|Y|yes|YES)$ ]] || { echo "Canceled."; return 1; }
-        git worktree add "$path" "$branch" && echo "✓ Created" || return 1
+        commit=$(git rev-parse --short "$branch" 2>/dev/null || echo "unknown")
+        echo "Using existing branch: $branch@$commit"
+        question="from '$branch@$commit'"
+        add=("$path" "$branch")
     else
-        if [ -n "$3" ]; then
-            base=$3
-        elif [ "$current" != "HEAD" ] && [ "$current" != "unknown" ]; then
-            base=$current
-        else
-            base=HEAD
-        fi
-        target_commit=$(git rev-parse --short "$base" 2>/dev/null || echo "unknown")
-        echo "Creating new branch: $branch from $base@$target_commit"
-        read -r -p "Create worktree at '$path' with new branch '$branch' from '$base@$target_commit'? [y/N] " reply
-        [[ "$reply" =~ ^(y|Y|yes|YES)$ ]] || { echo "Canceled."; return 1; }
-        git worktree add -b "$branch" "$path" "$base" && echo "✓ Created" || return 1
+        base=${3:-$current}
+        [ -z "$3" ] && [ "$current" = "unknown" ] && base=HEAD
+        commit=$(git rev-parse --short "$base" 2>/dev/null || echo "unknown")
+        echo "Creating new branch: $branch from $base@$commit"
+        question="with new branch '$branch' from '$base@$commit'"
+        add=(-b "$branch" "$path" "$base")
     fi
+    read -r -p "Create worktree at '$path' $question? [y/N] " reply
+    [[ "$reply" =~ ^(y|Y|yes|YES)$ ]] || { echo "Canceled."; return 1; }
+    git worktree add "${add[@]}" && echo "✓ Created" || return 1
 }
 alias wtc='_wt_create'
 
@@ -87,7 +80,7 @@ _wt_remove_interactive() {
 _wt_remove() {
     [ -z "$1" ] && { _wt_remove_interactive; return $?; }
     
-    local path=$1 force_flag repo_root path_abs
+    local path=$1 repo_root path_abs
     local force_flag=$([ "$2" = "-f" ] || [ "$2" = "--force" ] && echo "--force" || echo "")
     
     repo_root=$(_wt_repo_root) || return 1
