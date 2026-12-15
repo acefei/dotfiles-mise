@@ -9,5 +9,14 @@
 	"statusLine": {
 		"type": "command",
 		"command": "~/.local/bin/claude-statusline"
+	},
+	"env": {
+		"FORCE_AUTOUPDATE_PLUGINS": "1"
+	},
+	"extraKnownMarketplaces": {
+		"agent-accelerator": {
+			"source": { "source": "github", "repo": "acefei/agent-accelerator" },
+			"autoUpdate": true
+		}
 	}
 }
