@@ -5,6 +5,9 @@
 #
 # Add a tool here, then run `mise install`.
 
+[settings]
+self_update.auto = "7d"
+
 [tools]
 # Built-in tools — full list: https://mise.jdx.dev/registry.html  (or: mise registry)
 age       = "latest"
@@ -35,9 +38,9 @@ yq        = "latest"
 
 # npm: — global npm packages (requires node above).
 # https://mise.jdx.dev/dev-tools/backends/npm.html
-"npm:@anthropic-ai/claude-code" = "latest"
-"npm:@github/copilot" = "latest"
-"npm:@earendil-works/pi-coding-agent" = "latest"
+"npm:@anthropic-ai/claude-code" = { version = "latest", auto_update = "24h" }
+"npm:@github/copilot" = { version = "latest", auto_update = "24h" }
+"npm:@earendil-works/pi-coding-agent" = { version = "latest", auto_update = "24h" }
 
 [env]
 PATH   = "{{env.HOME}}/.local/bin:{{env.PATH}}"
