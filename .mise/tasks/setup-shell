@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Install bash 5+ and bash-completion, and source this repo's shell profile"
+set -uo pipefail
+source "$MISE_PROJECT_ROOT/lib/utils.sh"
+source "$MISE_PROJECT_ROOT/lib/shell.sh"
+
+run_steps setup_bash setup_completions

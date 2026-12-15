@@ -1,0 +1,71 @@
+# Pick from a list with fzf: _fz_select <message when the list is empty> <list> [fzf options...]
+# Prints the selection. On an empty list or no selection it prints why and fails.
+_fz_select() {
+  local empty=$1 list=$2 sel
+  shift 2
+  [ -n "$list" ] || { echo "$empty"; return 1; }
+  sel=$(printf "%s\n" "$list" | fzf --height=40% --reverse --border "$@")
+  [ -n "$sel" ] || { echo "No selection."; return 1; }
+  printf "%s\n" "$sel"
+}
+
+# Show a process and, when lsof exists, its open files.
+_fz_inspect_pid() {
+  [ -n "$1" ] || { echo "No PID found."; return 1; }
+  ps -p "$1" -o pid=,ppid=,etime=,command=
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -p "$1"
+  else
+    echo "lsof not found; skipping open file listing."
+  fi
+}
+
+_fz_git_checkout() {
+  local branch_list branch
+
+  # list remote branch in descending order
+  branch_list=$(git for-each-ref --format='%(align:40,left)%(refname:short)%(end) %(subject)' --sort=-committerdate | grep 'origin/' | sed 's|.*origin/||')
+  # xargs for trim the space of the result
+  branch=$(fzf --prompt="checkout " --expect=ctrl-x <<< "$branch_list" | xargs )
+  git checkout "${branch%% *}" || return 1
+}
+alias fzco=_fz_git_checkout
+
+_killps() {
+  local ps_list sel
+  ps_list=$(ps -u "$USER" -o pid=,comm=,args=)
+  [ -n "$1" ] && ps_list=$(printf "%s\n" "$ps_list" | grep -i -- "$1")
+  sel=$(_fz_select "No processes found." "$ps_list" -m \
+    --header="Select processes to kill (TAB multi, ENTER confirm)") || { echo "$sel"; return 0; }
+  printf "%s\n" "$sel" | awk '{print $1}' | xargs kill
+}
+alias fzpk=_killps
+
+_fzssh() {
+  local config_hosts known_hosts sel
+
+  config_hosts=$(awk '/^Host[[:space:]]+/ {for (i=2; i<=NF; i++) if ($i !~ /[\*\?]/) print $i}' ~/.ssh/config ~/.ssh/config.d/* 2>/dev/null)
+  known_hosts=$(awk -F'[ ,]' '$1 !~ /^\|/ {gsub(/^\[/, "", $1); gsub(/\](:[0-9]+)?$/, "", $1); print $1}' ~/.ssh/known_hosts 2>/dev/null)
+  sel=$(_fz_select "No SSH hosts found." "$(printf "%s\n%s\n" "$config_hosts" "$known_hosts" | sed '/^$/d' | sort -u)" \
+    --prompt="ssh > ") || { echo "$sel"; return 0; }
+  ssh "$sel"
+}
+alias fzssh=_fzssh
+
+_fzproc() {
+  local sel
+  sel=$(_fz_select "No processes found." "$(ps -u "$USER" -o pid=,comm=,args=)" \
+    --header="Select a process to inspect") || { echo "$sel"; return 0; }
+  _fz_inspect_pid "$(printf "%s\n" "$sel" | awk '{print $1}')"
+}
+alias fzproc=_fzproc
+
+_fzport() {
+  local sel
+  command -v lsof >/dev/null 2>&1 || { echo "lsof not found; fzport requires lsof."; return 1; }
+  sel=$(_fz_select "No listening ports found." "$(lsof -iTCP -sTCP:LISTEN -Pn | tail -n +2)" \
+    --header="Select a listening port to inspect") || { echo "$sel"; return 0; }
+  _fz_inspect_pid "$(printf "%s\n" "$sel" | awk '{print $2}')"
+}
+alias fzport=_fzport
+alias fzpt=_fzport

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+
+is_mac() {
+    [[ "$OSTYPE" == "darwin"* ]]
+}
+
+run_quiet() {
+    local log_file
+    log_file=$(mktemp)
+    if "$@" >"$log_file" 2>&1; then
+        rm -f "$log_file"
+        return 0
+    fi
+
+    local status=$?
+    cat "$log_file" >&2
+    rm -f "$log_file"
+    return "$status"
+}
+
+# download <url> <dest>
+download() {
+    curl -sSL -o "$2" "$1"
+}
+
+work_in_temp_dir() {
+    # DON'T set tempdir to local variable!
+    tempdir=$(mktemp -d)
+    cd "$tempdir"
+    trap 'rm -rf "$tempdir"' EXIT
+}
+
+# Run each step (a function) in its own subshell with `set -euo pipefail`. A step stops at its first failing
+# command and cannot leave a `cd` or a trap behind, but a failed step does not stop the next one. Reports the
+# failed steps and returns 1. The caller must not run with `set -e`, or the first failed step would end it.
+run_steps() {
+    local step status failed=()
+    for step in "$@"; do
+        ( set -euo pipefail; "$step" )
+        status=$?
+        [[ $status -eq 0 ]] || failed+=("$step")
+    done
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "Failed steps: ${failed[*]}" >&2
+        return 1
+    fi
+}
+
+# Move an existing path aside before this repo replaces it. Never overwrite an earlier
+# backup: on a second run it would hold the original, and the path only this repo's copy.
+backup_once() {
+    local path=$1 backup
+    [[ -e "$path" || -L "$path" ]] || return 0
+
+    backup="${path}.backup"
+    if [[ -e "$backup" || -L "$backup" ]]; then
+        backup="${path}.backup.$(date +%Y%m%d%H%M%S)"
+    fi
+
+    mv "$path" "$backup"
+    echo "Moved existing $path to $backup"
+}
+
+# The helpers below are the strategies of docs/config-strategy.md.
+
+# Point $2 at the repo file $1. Only for files no tool writes.
+link_config() {
+    local src=$1 dest=$2
+    [[ "$dest" == */* ]] && mkdir -p "${dest%/*}"
+    # Re-pointing a symlink we already own is not worth a backup.
+    [[ -L "$dest" ]] || backup_once "$dest"
+    ln -sfn "$src" "$dest"
+}
+
+# Seed $2 from $1 once, then never touch it again: for files a tool rewrites.
+copy_once() {
+    local src=$1 dest=$2 mode=${3:-644}
+    if [[ -e "$dest" || -L "$dest" ]]; then
+        echo "$dest already exists, keeping it"
+        return 0
+    fi
+    install -m "$mode" "$src" "$dest"
+}
+
+# Append the line $1 to the file $2 unless it is already there (the include strategy).
+ensure_line() {
+    local line=$1 file=$2
+    mkdir -p "$(dirname "$file")"
+    [[ -f "$file" ]] && grep -qxF "$line" "$file" && return 0
+    printf '%s\n' "$line" >> "$file"
+}
