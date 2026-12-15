@@ -3,8 +3,8 @@
 The GitHub Copilot CLI is the `copilot` command (`npm:@github/copilot` in `config/mise/tools.toml`), started
 as native `cpc` (see [agent-commands.md](agent-commands.md)). It is not the Copilot extension of VS Code. The
 Copilot step of `mise run setup-agents` creates `~/.copilot` (or `$COPILOT_HOME`) and copies
-`agents/copilot/settings.json` to `settings.json` there once. A `settings.json` you already have is kept. It also links
-`copilot-instructions.md` there to the shared [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd).
+`agents/copilot/settings.json` to `settings.json` there once. A `settings.json` you already have is kept. It also copies
+the shared [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd) to `copilot-instructions.md` once.
 
 | Key | Seed | Meaning |
 | --- | --- | --- |
