@@ -19,27 +19,21 @@ curl -fsSL https://raw.githubusercontent.com/acefei/dotfiles-mise/main/install.s
 
 ```
 dotfiles/
-├── mise.toml                    # Tools, env vars, and simple tasks
+├── mise.toml                    # The bootstrap task
 ├── install.sh                   # Fresh-machine bootstrap entry point
 ├── lib/
-│   ├── utils.sh                 # Shared bash helpers (is_mac, download, run_steps, …)
+│   ├── utils.sh                 # Shared bash helpers (run_steps, link_config, copy_once, …)
 │   ├── shell.sh                 # Steps of setup-shell: bash 5+, completions
 │   ├── dotfiles.sh              # Steps of setup-dotfiles: utility, git, tmux, vim
 │   └── agents/                  # One file per agent step of setup-agents
 ├── shell/
-│   ├── profile                  # Interactive shell setup, sourced from ~/.bash_profile
-│   ├── dynamic_source_all       # Sources every shell/_* file at login
-│   ├── _aliases
-│   ├── _functions
-│   ├── _fzf
-│   ├── _git
-│   ├── _prompt
-│   └── _worktree
+│   ├── profile                  # Interactive shell setup, sourced from ~/.bash_profile; sources every shell/_*
+│   └── _aliases, _functions, _fzf, _git, _prompt, _ssh, _tmux, _worktree
 ├── config/
 │   ├── mise/tools.toml          # Tools + env, linked to ~/.config/mise/config.toml
 │   ├── git/                     # gitconfig, gitignore_global
 │   ├── herdr/                   # config.toml
-│   ├── tmux/                    # tmux.conf
+│   ├── tmux/                    # tmux.conf, tpm_installer
 │   └── vim/                     # vimrc, plug_installer
 ├── agents/
 │   ├── AGENTS.md                # Personal instructions for Claude Code, Copilot CLI and Pi
@@ -49,8 +43,7 @@ dotfiles/
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
 ├── utility/                     # Scripts symlinked to ~/.local/bin
 ├── tests/                       # Tests for the helper scripts (uv run tests/<file>)
-├── templates/                   # Cloud-init and project starter files
-├── docs/                        # Details: tools and tasks, agents, how-to, config strategy, secrets, git, fzf
+├── docs/                        # Details: tools and tasks, agents, config strategy, secrets, git, tmux
 └── .mise/tasks/                 # One executable script per setup-* task
 ```
 
@@ -59,19 +52,9 @@ Two mise files, on purpose: `config/mise/tools.toml` is your **global** config
 
 ## Secrets
 
-Tokens live in one sops-encrypted JSON file, with age as the key. The store is
-safe to commit; the key is not, and lives outside every repo.
-
-```bash
-secrets init                  # create the key; it makes you confirm the backup
-secrets set GITHUB_TOKEN      # prompts, input hidden
-secrets exec -- claude        # only that process sees the values
-```
-
-`secrets exec` reads the store directly, so nothing is injected into your shell just by entering a
-directory. `ccc`, `cpc` and `pic` start Claude Code, Copilot CLI and Pi natively this way
-([docs/agent-commands.md](docs/agent-commands.md)). Export, import and the full reference:
-[docs/secrets.md](docs/secrets.md).
+Tokens live in one sops-encrypted JSON file, with age as the key: `secrets init`, `secrets set NAME`,
+`secrets exec -- <command>` ([docs/secrets.md](docs/secrets.md)). `ccc`, `cpc` and `pic` start Claude Code,
+Copilot CLI and Pi this way ([docs/agent-commands.md](docs/agent-commands.md)).
 
 ## Philosophy
 
@@ -90,8 +73,9 @@ often you change it. Examples, the include lines and the helper functions: [docs
 - **Add a task**: an executable `.mise/tasks/setup-foo` and its name in the `depends` list of `mise.toml`.
 - **Run tasks**: `mise tasks` lists them, `mise run setup-dotfiles` runs one, `mise run bootstrap` runs all.
 
-Examples and the re-run rule: [docs/how-to.md](docs/how-to.md). Every tool and every setup task, with what it
-does and what it depends on: [docs/tools-and-tasks.md](docs/tools-and-tasks.md).
+Every tool and every setup task, with examples of adding one: [docs/tools-and-tasks.md](docs/tools-and-tasks.md).
+The shell helpers: `git-help` and `wt-help` print [docs/git-alias.md](docs/git-alias.md) and
+[docs/git-worktree.md](docs/git-worktree.md); the tmux ones are in [docs/tmux-claude.md](docs/tmux-claude.md).
 
 ## AI agent settings
 
@@ -107,12 +91,10 @@ reports each step that failed:
 | Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then reports duplicates |
 
-Every agent config is copied once: when a file of that name exists, the step keeps it. The one exception is the
-shared [`agents/AGENTS.md`](agents/AGENTS.md), which only you write, so it is linked or imported instead (see
-[docs/agent-commands.md](docs/agent-commands.md#shared-instructions-agentsmd)). A tool that is not installed is skipped with a message, except in CI (`CI=true`), where a missing
-Claude Code, Copilot CLI, Pi or Herdr fails the task. Edit `MARKETPLACE_PLUGINS` in `lib/agents/plugins.sh`
-for Claude and Copilot marketplace plugins, or `SKILL_SETS` in `lib/agents/skills.sh` for standalone skills.
-Pi extensions still use `PI_PACKAGES`. The task depends on `setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
+Every agent config is copied once ([docs/config-strategy.md](docs/config-strategy.md)), except the shared
+[`agents/AGENTS.md`](agents/AGENTS.md), which is linked or imported. A tool that is not installed is skipped, except
+in CI (`CI=true`), where a missing Claude Code, Copilot CLI, Pi or Herdr fails the task. The task depends on
+`setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
 
 Details for each agent:
 
@@ -124,10 +106,3 @@ Details for each agent:
 | [docs/pi.md](docs/pi.md) | The NVIDIA models and key, the model tests, the extension list, extra models (`models.json`), lint config |
 | [docs/skills.md](docs/skills.md) | Marketplace plugins, standalone skills and the duplicate-skill audit |
 | [docs/herdr.md](docs/herdr.md) | The Herdr workspace config and integrations |
-
-## Development
-
-```bash
-mise run bootstrap          # Full setup
-mise run setup-agents       # VSCode, Claude Code, Copilot CLI, Pi, Herdr, skills
-```

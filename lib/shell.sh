@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 # Steps of the setup-shell task: bash 5+ and the completions.
 
+# Build the autotools tarball at $1 (unpacked by `tar -x$2` into the folder $3) and install it into ~/.local.
+# Call it as a plain command, so the `set -e` of run_steps stays on inside it.
+build_into_local() {
+    work_in_temp_dir
+    run_quiet sh -c "curl -fsSL '$1' | tar -x$2"
+    cd "$3" || return 1
+    run_quiet ./configure --prefix="$HOME/.local"
+    run_quiet make
+    run_quiet make install
+}
+
 setup_bash() {
     # Only a bash older than 5 needs a build (macOS ships 3.2). shell/profile checks the version of the bash
     # it runs, so a system bash 5 already gives the better completion. Look at the one this task built earlier
@@ -16,12 +27,7 @@ setup_bash() {
             | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' \
             | sort -V | tail -1)
         echo "Installing bash ${BASH_VER} for better completion support..."
-        work_in_temp_dir
-        run_quiet sh -c "curl -fsSL https://ftp.gnu.org/gnu/bash/bash-${BASH_VER}.tar.gz | tar -xz"
-        cd "bash-${BASH_VER}" || return 1
-        run_quiet ./configure --prefix="$HOME/.local"
-        run_quiet make
-        run_quiet make install
+        build_into_local "https://ftp.gnu.org/gnu/bash/bash-${BASH_VER}.tar.gz" z "bash-${BASH_VER}"
     fi
 
     # One line into each, so anything else you keep there survives. Login shells
@@ -42,16 +48,9 @@ setup_completions() {
         VER=$(curl -sfLI "https://github.com/$REPO/releases/latest" -o /dev/null -w '%{url_effective}' \
             | grep -Eo '[^/]+$')
         VER_NUM=${VER#v}
-
-        work_in_temp_dir
-
         echo "Installing bash-completion..."
-        run_quiet sh -c "curl -fsSL 'https://github.com/$REPO/releases/download/$VER/bash-completion-$VER_NUM.tar.xz' | tar -xJ"
-        cd "bash-completion-$VER_NUM" || return 1
-
-        run_quiet ./configure --prefix="$HOME/.local"
-        run_quiet make
-        run_quiet make install
+        build_into_local "https://github.com/$REPO/releases/download/$VER/bash-completion-$VER_NUM.tar.xz" J \
+            "bash-completion-$VER_NUM"
     else
         echo "bash-completion already installed, skipping"
     fi

@@ -36,52 +36,6 @@ wtp              # Clean up stale worktree entries
 wt-help          # Show worktree documentation
 ```
 
-## Common Workflows
-
-### Quick Feature Development
-```bash
-# Create worktree for existing feature branch
-wtc feature-authentication
-cd .git-worktree/feature-authentication
-# Work, commit, push
-git commit -m "Add auth logic"
-git push
-# Clean up when done
-cd -
-wtd .git-worktree/feature-authentication
-```
-
-### Urgent Hotfix While Working
-```bash
-# Create new worktree with hotfix branch based on main
-wtc hotfix-security-issue ~/hotfixes/security main
-cd ~/hotfixes/security
-# Fix, commit, push
-git commit -m "Fix security vulnerability"
-# Return to your feature work
-wtgo  # Use FZF to select your original worktree
-```
-
-### Parallel Development
-```bash
-# Set up multiple worktrees
-wtc feature-frontend
-wtc feature-backend
-wtc feature-api
-
-# Switch between them using FZF
-wtgo  # Select with arrows, press Enter
-```
-
-### Batch Cleanup
-```bash
-# Interactive multi-select removal
-wtd  # Use TAB to select multiple, ENTER to confirm
-
-# Clean up stale entries
-wtp
-```
-
 ## Tips & Best Practices
 
 1. **Default paths**: Worktrees are created under `<repo-root>/.git-worktree/<branch-name>`
@@ -96,9 +50,7 @@ wtp
 # Option 1: Force remove
 wtd .git-worktree/worktree-path -f
 
-# Option 2: Commit or stash changes first
-cd .git-worktree/worktree-path && git stash
-cd - && wtd .git-worktree/worktree-path
+# Option 2: Commit or stash changes first, then wtd again
 ```
 
 **Stale worktree entries:**
@@ -110,4 +62,4 @@ wtp
 ## See Also
 
 - [Git Worktree Documentation](https://git-scm.com/docs/git-worktree)
-- Implementation: [bash_profile/_worktree](../bash_profile/_worktree)
+- Implementation: [shell/_worktree](../shell/_worktree)

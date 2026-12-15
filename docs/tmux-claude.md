@@ -2,14 +2,6 @@
 
 Persistent tmux sessions with a standard layout. All helpers live in `shell/_tmux`.
 
-## Mental model
-
-```
-Session  tx-<project>            →  project (one per repo / feature)
-Window   dev | test | infra      →  task / workflow step
-Pane     agent | shell | logs    →  runtime component
-```
-
 ## Commands
 
 | Command            | What it does                                              |
@@ -20,11 +12,13 @@ Pane     agent | shell | logs    →  runtime component
 
 ## Standard layout
 
+One session per project, one window per kind of work. Windows and panes count from 1 (`base-index 1`).
+
 ```
 tx-myproj
-├── dev      [0] agent     [1] shell     [2] logs/tail
-├── test     [0] runner    [1] agent (review)
-└── infra    [0] htop / logs
+├── 1 dev      3 panes: [1] left, [2] top right, [3] bottom right
+├── 2 test     2 panes, side by side
+└── 3 infra    1 pane
 ```
 
 ## Resume after reboot

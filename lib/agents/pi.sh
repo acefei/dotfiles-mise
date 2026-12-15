@@ -12,7 +12,6 @@ PI_PACKAGES=(
     "npm:context-mode@2.2.4"
 )
 
-# setup-agents runs a step without `set -e`, so each command that can fail returns on its own.
 pi_seed() {
     install -d "$PI_AGENT_DIR" || return 1
     copy_once "$PI_SEED" "$PI_AGENT_DIR/settings.json" || return 1
@@ -24,9 +23,14 @@ pi_seed() {
     copy_once "$PI_SEED_DIR/lint/editorconfig" "$HOME/.editorconfig" || return 1
 }
 
+# The installed packages, one per line.
+pi_installed() {
+    pi list </dev/null 2>/dev/null | sed 's/^ *//' || true
+}
+
 pi_install_packages() {
     local installed pkg failed=""
-    installed=$(pi list </dev/null 2>/dev/null | sed 's/^ *//' || true)
+    installed=$(pi_installed)
     for pkg in "${PI_PACKAGES[@]}"; do
         if grep -qxF "$pkg" <<<"$installed"; then
             echo "Pi package already installed: $pkg"
@@ -41,7 +45,7 @@ pi_install_packages() {
         echo "Failed:$failed" >&2
         return 1
     fi
-    installed=$(pi list </dev/null 2>/dev/null | sed 's/^ *//' || true)
+    installed=$(pi_installed)
     for pkg in "${PI_PACKAGES[@]}"; do
         if ! grep -qxF "$pkg" <<<"$installed"; then
             echo "pi list does not show $pkg after the install: its output format may have changed" >&2
@@ -85,33 +89,17 @@ pi_models_testable() {
     fi
 }
 
-# Test each model ($1 and on) once. A model that fails, other than with a final HTTP 429, fails the step.
-pi_test_models() {
-    local model passed=0 skipped=0 failed=0 failures="" start output status
-    echo "Models to test ($#):"
-    for model in "$@"; do
-        echo "--- $model"
-        start=$SECONDS
-        if output=$(${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null 2>&1); then
-            printf '%s\n' "$output"
-            echo "PASS $model ($((SECONDS - start)) s)"
-            passed=$((passed + 1))
-        else
-            status=$?
-            printf '%s\n' "$output"
-            if grep -Eiq '"status"[[:space:]]*:[[:space:]]*429|(^|[^0-9])429([^0-9]|$).*Too Many Requests|Too Many Requests.*(^|[^0-9])429([^0-9]|$)' <<<"$output"; then
-                echo "SKIP $model (NVIDIA API returned HTTP 429 after retries; exit $status, $((SECONDS - start)) s)"
-                skipped=$((skipped + 1))
-            else
-                echo "FAIL $model ($((SECONDS - start)) s)"
-                failed=$((failed + 1))
-                failures="$failures $model"
-            fi
-        fi
-    done
-    echo "Model tests: $passed passed, $skipped skipped (HTTP 429), $failed failed"
-    if [[ $failed -gt 0 ]]; then
-        echo "Failed:$failures" >&2
+# Test the model $1 once. A failure fails the step, except a final HTTP 429, which only skips the test.
+pi_test_model() {
+    local model=$1 start=$SECONDS output status=0
+    output=$(${PI_RUN[@]+"${PI_RUN[@]}"} ${PI_LIMIT[@]+"${PI_LIMIT[@]}"} pi -p "Reply with OK." --no-session --no-extensions --model "$model" --thinking high </dev/null 2>&1) || status=$?
+    printf '%s\n' "$output"
+    if [[ $status -eq 0 ]]; then
+        echo "PASS $model ($((SECONDS - start)) s)"
+    elif grep -Eiq '"status"[[:space:]]*:[[:space:]]*429|(^|[^0-9])429([^0-9]|$).*Too Many Requests|Too Many Requests.*(^|[^0-9])429([^0-9]|$)' <<<"$output"; then
+        echo "SKIP $model (NVIDIA API returned HTTP 429 after retries; exit $status, $((SECONDS - start)) s)"
+    else
+        echo "FAIL $model ($((SECONDS - start)) s)"
         return 1
     fi
 }
@@ -135,7 +123,7 @@ pi_check_models() {
         echo "No defaultProvider or defaultModel in $settings, so there is no model to test."
         return 0
     fi
-    pi_test_models "$model"
+    pi_test_model "$model"
 }
 
 setup_pi() {

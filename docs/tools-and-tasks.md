@@ -1,66 +1,20 @@
 # Tools and setup tasks
 
 The tools come from `config/mise/tools.toml`. The tasks come from `mise.toml` and `.mise/tasks/`. Those files are the
-source of truth; this page says what each entry is for. When you add or remove an entry, change this page too.
+source of truth. Read the comments there for what each entry is for.
 To see the live state, run `mise ls` (tools) and `mise tasks` (tasks).
 
 ## Tools
 
 `install.sh` links `config/mise/tools.toml` to `~/.config/mise/config.toml`, so every tool is on your PATH in any
 directory, and `mise install` installs them. Every version is `latest`, except `node` (`lts`) and `rust` (`stable`).
-Three kinds of entry are in use: a name from mise's registry (most of them), `github:` (a release binary of a GitHub
-repo) and `npm:` (a global npm package, which needs `node`).
+Three kinds of entry are in use. To add a tool, add one line under `[tools]` and run `mise install`:
 
-### Shell and search
-
-| Tool | For |
-| --- | --- |
-| `bat` | `cat` with syntax highlighting |
-| `direnv` | Load an environment per directory |
-| `fd` | Fast `find` |
-| `fzf` | Fuzzy finder; `setup-shell` writes its bash completion |
-| `jq` | JSON processor; the `secrets` script and the Pi model tests use it, and so does the Stop hook of the `speak-aloud` plugin |
-| `just` | Command runner |
-| `ripgrep` | Fast recursive `grep` |
-| `usage` | Needed by the mise completions |
-| `yq` | YAML, JSON and TOML processor |
-
-### Git and GitHub
-
-| Tool | For |
-| --- | --- |
-| `delta` | Syntax-highlighting pager for `git diff` |
-| `gh` | GitHub CLI; `setup-shell` writes its bash completion |
-| `github:extrawurst/gitui` | Terminal UI for git |
-| `lazygit` | Terminal UI for git |
-
-### Languages and runtimes
-
-| Tool | For |
-| --- | --- |
-| `go` | Go toolchain |
-| `node` | Node.js (`lts`); the `npm:` entries need it |
-| `ruff` | Python linter and formatter; `pi-lens` uses the one on the PATH (see [Lint config for pi-lens](pi.md#lint-config-for-pi-lens)) |
-| `rust` | Rust toolchain (`stable`) |
-| `uv` | Python package and script runner |
-
-### Secrets
-
-| Tool | For |
-| --- | --- |
-| `age` | The encryption key of the secrets store |
-| `sops` | The encrypted file format of the secrets store |
-
-Both are used by `utility/secrets`; see [secrets.md](secrets.md).
-
-### AI agents and infrastructure
-
-| Tool | For |
-| --- | --- |
-| `npm:@anthropic-ai/claude-code` | Claude Code; see [claude-code.md](claude-code.md) |
-| `npm:@earendil-works/pi-coding-agent` | Pi; see [pi.md](pi.md) |
-| `herdr` | Terminal workspace for parallel agents; see [herdr.md](herdr.md) |
-| `terraform` | Infrastructure as code |
+```toml
+ripgrep = "latest"                    # a name from mise's registry (most of them)
+"github:owner/repo" = "latest"        # a release binary of a GitHub repo
+"npm:some-cli" = "latest"             # a global npm package, which needs node
+```
 
 ### Environment
 
@@ -95,6 +49,15 @@ exits 1.
 | `setup-shell` | Steps in `lib/shell.sh`. `setup_bash` builds bash 5+ into `~/.local` only when neither the bash on the PATH nor `~/.local/bin/bash` is version 5 or newer (macOS), and adds one `source` line for `shell/profile` to `~/.bash_profile` and `~/.bashrc`. `setup_completions` builds `bash-completion` into `~/.local` when it is missing, downloads the git completion and `git-prompt.sh` for your git version, and writes the completions of `fzf`, `mise` and `gh` | None |
 | `setup-dotfiles` | Steps in `lib/dotfiles.sh`. `setup_utility` links every script of `utility/` into `~/.local/bin`, among them the agent commands `ccc`, `cpc` and `pic` (see [agent-commands.md](agent-commands.md)). `setup_git` links `~/.gitignore_global` and adds an `[include]` of the repo `gitconfig` to `~/.gitconfig` once (see [config-strategy.md](config-strategy.md)). `setup_tmux` links `~/.tmux.conf` and installs the `tpm` plugins. `setup_vim` links `~/.vimrc` and installs the plugins | None |
 | `setup-secrets` | Stores `NVIDIA_API_KEY` in the secrets store. In CI it does nothing, because the key stays in the environment; without a terminal, or when the key is already stored, it skips (see [the NVIDIA API key](pi.md#nvidia-api-key)) | `setup-dotfiles` |
-| `setup-agents` | Steps in `lib/agents/`: VSCode, Claude Code, Copilot CLI, Pi, Herdr and skills, then it reports each step that failed (see the README). The Herdr step copies the Herdr config once, checks it, installs the Herdr integration for Pi (see [herdr.md](herdr.md)). The skills step ends with the duplicate-skill audit, which removes the copies it can prove redundant (see [skills.md](skills.md)) | `setup-secrets` |
+| `setup-agents` | Steps in `lib/agents/`: VSCode, Claude Code, Copilot CLI, Pi, Herdr and skills, then it reports each step that failed (see the README). The Herdr step copies the Herdr config once, checks it, installs the Herdr integration for Pi (see [herdr.md](herdr.md)). The skills step ends with the duplicate-skill audit, which reports duplicates and removes nothing (see [skills.md](skills.md)) | `setup-secrets` |
 
-To add a tool or a task, see [how-to.md](how-to.md).
+To add a task, write an executable script `.mise/tasks/setup-foo` (no extension), add `"setup-foo"` to the
+`depends` list of `bootstrap` in `mise.toml`, and add a row above. Make it safe to re-run:
+
+```bash
+#!/usr/bin/env bash
+#MISE description="Install foo config"
+set -euo pipefail
+
+install -m 644 "$MISE_PROJECT_ROOT/config/foo/foo.conf" "$HOME/.foo.conf"
+```

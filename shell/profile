@@ -22,4 +22,7 @@ eval "$(mise activate bash)"
 
 # This repo, found from this file rather than baked in at install time.
 export DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-source "$DOTFILES/shell/dynamic_source_all"
+for _f in "$DOTFILES"/shell/_*; do
+    [[ -f "$_f" ]] && source "$_f"
+done
+unset _f

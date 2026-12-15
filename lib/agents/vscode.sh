@@ -13,16 +13,16 @@ setup_vscode() {
         vscode_dir="$HOME/.config/Code/User"
     fi
 
-    install -d "$vscode_dir"
-
-    local file
+    # A failed command does not stop the ones after it; it fails the step at the end.
+    local file ext failed=0
+    install -d "$vscode_dir" || failed=1
     for file in settings.json keybindings.json; do
-        copy_once "$MISE_PROJECT_ROOT/agents/vscode/$file" "$vscode_dir/$file"
+        copy_once "$MISE_PROJECT_ROOT/agents/vscode/$file" "$vscode_dir/$file" || failed=1
     done
 
-    local ext
     while IFS= read -r ext; do
         [[ "$ext" =~ ^#|^$ ]] && continue
-        code --install-extension "$ext" --force
+        code --install-extension "$ext" --force || failed=1
     done < "$MISE_PROJECT_ROOT/agents/vscode/extensions.txt"
+    return "$failed"
 }
