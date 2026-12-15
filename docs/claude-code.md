@@ -64,3 +64,8 @@ Run `claude plugin list` to see your installed plugins. `claude` comes from
 postinstall once. `settings.json` and `~/.claude/CLAUDE.md` are seeded once; `CLAUDE.md` is a copy of the shared
 [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd), and an existing one is kept. The seed sets no model, so Claude Code picks its default; pin one in
 `~/.claude/settings.json` if you want.
+
+The seed turns on plugin auto-update for the `agent-accelerator` marketplace (`autoUpdate: true` in
+`extraKnownMarketplaces`). It also sets `env.FORCE_AUTOUPDATE_PLUGINS` to `"1"`: a mise-installed `claude` cannot
+update itself, so its updater is off (`claude doctor`: `Auto-updates: disabled (config)`), and without that variable
+Claude Code skips the plugin pass too. An existing `settings.json` is kept, so add both keys there by hand.
