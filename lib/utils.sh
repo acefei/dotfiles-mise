@@ -75,7 +75,7 @@ link_config() {
 # Seed $2 from $1 once, then never touch it again: for files a tool rewrites.
 copy_once() {
     local src=$1 dest=$2 mode=${3:-644}
-    if [[ -e "$dest" ]]; then
+    if [[ -e "$dest" || -L "$dest" ]]; then
         echo "$dest already exists, keeping it"
         return 0
     fi
