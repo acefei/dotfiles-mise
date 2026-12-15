@@ -37,7 +37,7 @@ dotfiles/
 │   └── vim/                     # vimrc, plug_installer
 ├── agents/
 │   ├── AGENTS.md                # Personal instructions for Claude Code, Copilot CLI and Pi
-│   ├── claude/                  # settings.json, CLAUDE.md
+│   ├── claude/                  # settings.json
 │   ├── copilot/                 # settings.json
 │   ├── pi/                      # settings.json, models.json, pi-fff.json, lint/ (ruff, shellcheck, editorconfig)
 │   └── vscode/                  # settings.json, keybindings.json, extensions.txt
@@ -85,14 +85,14 @@ reports each step that failed:
 | Step | Source | What it does |
 | --- | --- | --- |
 | VSCode | `lib/agents/vscode.sh`, `agents/vscode/` | Seeds settings and keybindings once, installs the extensions |
-| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `CLAUDE.md` once, imports `agents/AGENTS.md`, installs the shared marketplace plugins |
-| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings once (YOLO, Copilot Fusion), links `agents/AGENTS.md`, installs the same marketplace plugins |
-| Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings, `models.json` and the lint files once, links `agents/AGENTS.md`, installs the extensions, tests the models |
+| Claude Code | `lib/agents/claude.sh`, `agents/claude/` | Seeds settings and `~/.claude/CLAUDE.md` (from `agents/AGENTS.md`) once, installs the shared marketplace plugins |
+| Copilot CLI | `lib/agents/copilot.sh`, `agents/copilot/` | Seeds settings (YOLO, Copilot Fusion) and `agents/AGENTS.md` once, installs the same marketplace plugins |
+| Pi | `lib/agents/pi.sh`, `agents/pi/` | Seeds settings, `models.json`, `agents/AGENTS.md` and the lint files once, installs the extensions, tests the models |
 | Herdr | `lib/agents/herdr.sh`, `config/herdr/` | Seeds the config once, checks it, connects Herdr to Pi |
 | Skills | `lib/agents/skills.sh` | Installs standalone skills for the agents each entry names, then reports duplicates |
 
-Every agent config is copied once ([docs/config-strategy.md](docs/config-strategy.md)), except the shared
-[`agents/AGENTS.md`](agents/AGENTS.md), which is linked or imported. A tool that is not installed is skipped, except
+Every agent config is copied once ([docs/config-strategy.md](docs/config-strategy.md)), the shared
+[`agents/AGENTS.md`](agents/AGENTS.md) included. A tool that is not installed is skipped, except
 in CI (`CI=true`), where a missing Claude Code, Copilot CLI, Pi or Herdr fails the task. The task depends on
 `setup-secrets`, which asks for the NVIDIA key (see [docs/pi.md](docs/pi.md)).
 

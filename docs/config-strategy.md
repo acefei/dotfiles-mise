@@ -5,9 +5,9 @@ change it.
 
 | Who writes it | How it is installed | Examples |
 |---|---|---|
-| Only you | **Symlink** — edit it in the repo and the change is live at once; `git status` here is the whole drift report | `tmux.conf`, `vimrc`, `gitignore_global`, `utility/*`, `mise/tools.toml`, `agents/AGENTS.md` for Copilot CLI and Pi |
-| You **and** a tool | **Include** — one line in a machine-local file pulls in the repo file, so the tool writes locally and the repo stays clean | `~/.gitconfig`, `~/.bash_profile`, `~/.bashrc`, `~/.claude/CLAUDE.md` (an `@` import of `agents/AGENTS.md`) |
-| Mostly the tool | **Copy once, never clobber** — the repo file is a seed, drift is expected | Every agent config: Claude `settings.json` and `CLAUDE.md`, Copilot and Pi `settings.json`, the Pi lint files, the Herdr config, VSCode `settings.json` / `keybindings.json` |
+| Only you | **Symlink** — edit it in the repo and the change is live at once; `git status` here is the whole drift report | `tmux.conf`, `vimrc`, `gitignore_global`, `utility/*`, `mise/tools.toml` |
+| You **and** a tool | **Include** — one line in a machine-local file pulls in the repo file, so the tool writes locally and the repo stays clean | `~/.gitconfig`, `~/.bash_profile`, `~/.bashrc` |
+| Mostly the tool | **Copy once, never clobber** — the repo file is a seed, drift is expected | Every agent config: Claude `settings.json`, the shared `agents/AGENTS.md` (as each agent's instructions file), Copilot and Pi `settings.json`, the Pi lint files, the Herdr config, VSCode `settings.json` / `keybindings.json` |
 
 Never symlink a file a tool rewrites. `git config --global` in particular writes
 *through* a symlink, so a linked `~/.gitconfig` would put machine-local values in
@@ -31,7 +31,7 @@ The [shared Git config](../config/git/gitconfig) uses `Fei` and the GitHub
 no-reply address for `@acefei` by default. To use a different identity in one
 repository, set `user.name` and `user.email` there with `git config --local`.
 
-Copy once is the rule for every agent config except `agents/AGENTS.md`: when a file of that name exists, even a symlink or an older copy, the
+Copy once is the rule for every agent config, `agents/AGENTS.md` included: when a file of that name exists, even a symlink or an older copy, the
 step keeps it and copies nothing. To take a newer seed, delete your file and run the step again. A symlink that
 replaces a file moves it to `<file>.backup` exactly once — a second run never overwrites the first backup.
 

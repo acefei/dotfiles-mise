@@ -61,7 +61,6 @@ Things to know:
 Claude Code and Copilot CLI install the same [marketplace plugins](skills.md).
 Run `claude plugin list` to see your installed plugins. `claude` comes from
 `config/mise/tools.toml`; when mise installs it without its postinstall, the task runs the
-postinstall once. `settings.json` and `CLAUDE.md` are seeded once; the step then appends one `@` line to
-`CLAUDE.md` that imports the shared [`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd), unless
-the line is already there. The seed sets no model, so Claude Code picks its default; pin one in
+postinstall once. `settings.json` and `~/.claude/CLAUDE.md` are seeded once; `CLAUDE.md` is a copy of the shared
+[`agents/AGENTS.md`](agent-commands.md#shared-instructions-agentsmd), and an existing one is kept. The seed sets no model, so Claude Code picks its default; pin one in
 `~/.claude/settings.json` if you want.

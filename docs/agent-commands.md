@@ -53,22 +53,23 @@ read-only command against the live service and inspect its actual tool output. A
 does not prove it ran the command: it may have reported that permission was denied. In non-interactive
 mode, allow the exact read-only command rather than granting unrestricted tool access.
 
-Every agent config except `AGENTS.md` is [copied once](config-strategy.md): to take a newer seed, delete your file and run
+Every agent config, `AGENTS.md` included, is [copied once](config-strategy.md): to take a newer seed, delete your file and run
 `mise run setup-agents` again. Plugins and packages are installed on every run: they add to the agent.
 
 ## Shared instructions (AGENTS.md)
 
 [`agents/AGENTS.md`](../agents/AGENTS.md) holds your personal instructions for every project: what an agent can do
 without asking, what needs your yes first (every remote write, commits, destructive git), what it must never do, and
-how to work. Only you write it, so it is not copied: an edit in the repo is live in the next session of every agent.
+how to work. Each agent gets its own copy once, so an agent can write to its file without touching the repo. A repo
+edit reaches an agent only after you delete its copy and run `mise run setup-agents` again.
 
 | Agent | Loads it from | How `setup-agents` wires it |
 | --- | --- | --- |
-| Claude Code | `~/.claude/CLAUDE.md` | Appends `@<repo>/agents/AGENTS.md` once (`ensure_line`); Claude Code reads an `AGENTS.md` only as project instructions, and only when the project has no `CLAUDE.md` |
-| Copilot CLI | `~/.copilot/copilot-instructions.md` (`$COPILOT_HOME` when set) | Symlink (`link_config`) |
-| Pi | `~/.pi/agent/AGENTS.md` | Symlink (`link_config`) |
+| Claude Code | `~/.claude/CLAUDE.md` | Copy once (`copy_once`); Claude Code reads an `AGENTS.md` only as project instructions, so the copy is named `CLAUDE.md` |
+| Copilot CLI | `~/.copilot/copilot-instructions.md` (`$COPILOT_HOME` when set) | Copy once (`copy_once`) |
+| Pi | `~/.pi/agent/AGENTS.md` | Copy once (`copy_once`) |
 
 Copilot CLI does not read `~/AGENTS.md` or `~/.copilot/AGENTS.md`; `copilot instruction list` shows what it loads.
-An existing file at a symlink path is moved to `<file>.backup` once. These are instructions, not enforcement: Copilot
+An existing file, or an older symlink, is kept as it is. These are instructions, not enforcement: Copilot
 starts in YOLO mode (see [copilot-cli.md](copilot-cli.md)), so to block a command outright use a deny rule such as
 `--deny-tool='shell(git push)'`.

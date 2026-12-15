@@ -16,6 +16,10 @@
 - Verify the destination is ignored before creation; otherwise ask about a local exclude, never edit or commit `.gitignore` automatically.
 - Preserve the original checkout's branch, index, tracked changes, and untracked files; compare its status before and after setup.
 - Never stash, reset, switch branches, prune worktrees, or delete another task's checkout to make setup succeed.
+- Create worktrees from the primary checkout (`git worktree list --porcelain`), never inside a linked worktree; in a bare repo, ask for a location.
+- A new branch needs an agreed base. Never force creation, reset an existing branch, or reuse a nonempty destination; if creation fails, stop and report instead of editing the original checkout.
+- In the new worktree, run only the project's documented setup, then the baseline tests before changing code; report failures.
+- Leave the worktree and branch in place. Remove a task-owned worktree only with approval, without force, and only when it has no tracked or untracked changes and no unmerged commits; deleting its branch needs separate approval.
 - Use `git clone` only when no local clone exists; clone to `~/src/<owner>/<repo>`.
 
 ## Herdr
