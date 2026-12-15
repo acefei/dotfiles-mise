@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Install and configure the AI coding agents (VSCode, Claude Code, Copilot CLI, Pi, Herdr) and their skills, then audit duplicate skills"
+#MISE depends=["setup-secrets"]
+set -uo pipefail
+source "$MISE_PROJECT_ROOT/lib/utils.sh"
+
+for part in common plugins vscode claude copilot pi herdr skills; do
+    # shellcheck source=/dev/null
+    source "$MISE_PROJECT_ROOT/lib/agents/$part.sh"
+done
+
+run_steps setup_vscode setup_claude setup_copilot setup_pi setup_herdr setup_skills
