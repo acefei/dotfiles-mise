@@ -1,0 +1,15 @@
+# Setup tasks for this repo.
+#
+#   mise run bootstrap      # everything
+#   mise run setup-shell    # just one
+#   mise tasks              # list them
+#
+# Each task is a script in .mise/tasks/. Tools live in config/mise/tools.toml.
+
+[tasks.bootstrap]
+description = "Set up complete development environment"
+depends     = [
+    "setup-shell",
+    "setup-dotfiles",
+    "setup-agents",
+]
