@@ -38,7 +38,7 @@ yq        = "latest"
 
 # npm: — global npm packages (requires node above).
 # https://mise.jdx.dev/dev-tools/backends/npm.html
-"npm:@anthropic-ai/claude-code" = { version = "latest", auto_update = "24h" }
+"npm:@anthropic-ai/claude-code" = { version = "latest", auto_update = "24h", allow_builds = ["@anthropic-ai/claude-code"] }
 "npm:@github/copilot" = { version = "latest", auto_update = "24h" }
 "npm:@earendil-works/pi-coding-agent" = { version = "latest", auto_update = "24h" }
 
