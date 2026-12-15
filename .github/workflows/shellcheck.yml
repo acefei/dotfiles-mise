@@ -1,0 +1,30 @@
+name: ShellCheck
+
+on:
+  pull_request:
+    paths:
+      - 'utility/**'
+      - '.github/workflows/shellcheck.yml'
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  shellcheck:
+    name: shellcheck utility/*
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # shellcheck ships on ubuntu-latest. utility/ holds only shell scripts,
+      # some without a .sh suffix or shebang, so pass every file explicitly.
+      - name: Run shellcheck
+        run: |
+          shellcheck --version
+          shellcheck utility/*
