@@ -20,46 +20,53 @@ worktree_of() {
         awk -v ref="branch refs/heads/$2" '/^worktree /{p=substr($0,10)} $0==ref{print p}'
 }
 
-sync_with_git() {
-    local repo=$1 name=$2 branch=$3 wt old new
-    anon_git -C "$repo" fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
-        { echo "$name: fetch failed"; return 1; }
-    old=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") ||
-        { echo "$name: skip, no local $branch"; return 0; }
-    new=$(git -C "$repo" rev-parse "refs/remotes/origin/$branch")
-    [ "$old" != "$new" ] || { echo "$name: $branch up to date"; return 0; }
-    git -C "$repo" merge-base --is-ancestor "$old" "$new" ||
-        { echo "$name: skip, $branch has commits not on origin"; return 0; }
-    wt=$(worktree_of "$repo" "$branch")
-    if [ -z "$wt" ]; then
-        git -C "$repo" update-ref "refs/heads/$branch" "$new" "$old"
-    elif [ -n "$(git -C "$wt" status --porcelain)" ]; then
-        echo "$name: skip, local changes in $wt"
-        return 0
+# Sync one repo. $3 is the transport: git with the branch in $4, or gh (discover via gh).
+sync_repo() {
+    local repo=$1 name=$2 mode=$3 branch=${4:-} wt old new out
+    if [ "$mode" = git ]; then
+        anon_git -C "$repo" fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
+            { echo "$name: fetch failed"; return 1; }
     else
-        git -C "$wt" merge -q --ff-only "$new"
-    fi || { echo "$name: update failed"; return 1; }
-    echo "$name: $branch ${old:0:7}..${new:0:7} (git)"
-}
-
-sync_with_gh() {
-    local repo=$1 name=$2 branch wt old new out
-    branch=$(cd "$repo" && gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null) ||
-        { echo "$name: gh cannot read the repo; check gh auth status"; return 1; }
+        branch=$(cd "$repo" && gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null) ||
+            branch=""
+        [ -n "$branch" ] ||
+            { echo "$name: gh cannot read the repo; check gh auth status"; return 1; }
+    fi
     old=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") ||
         { echo "$name: skip, no local $branch"; return 0; }
     wt=$(worktree_of "$repo" "$branch")
-    # Run where the branch is checked out: from another worktree, gh moves the ref under it.
-    if ! out=$(cd "${wt:-$repo}" && gh repo sync --branch "$branch" 2>&1); then
-        case $out in
-        *"uncommitted/untracked local changes"*) echo "$name: skip, local changes in ${wt:-$repo}" ;;
-        *"diverging changes"*) echo "$name: skip, $branch has commits not on origin" ;;
-        *) echo "$name: gh repo sync failed: ${out%%$'\n'*}"; return 1 ;;
-        esac
-        return 0
+    [ -z "$wt" ] || [ -z "$(git -C "$wt" status --porcelain)" ] ||
+        { echo "$name: skip, local changes in $wt"; return 0; }
+    if [ "$mode" = git ]; then
+        new=$(git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$branch") ||
+            { echo "$name: origin/$branch missing after fetch"; return 1; }
+        [ "$old" != "$new" ] || { echo "$name: $branch up to date"; return 0; }
+        git -C "$repo" merge-base --is-ancestor "$old" "$new" ||
+            { echo "$name: skip, $branch has commits not on origin"; return 0; }
+        if [ -z "$wt" ]; then
+            git -C "$repo" update-ref -m "sync-src: fast-forward" "refs/heads/$branch" "$new" "$old"
+        else
+            git -C "$wt" merge -q --ff-only "$new"
+        fi || { echo "$name: update failed"; return 1; }
+        echo "$name: $branch ${old:0:7}..${new:0:7} (git)"
+    else
+        # Run where the branch is checked out: from another worktree, gh moves the ref under it.
+        if ! out=$(cd "${wt:-$repo}" && gh repo sync --branch "$branch" 2>&1); then
+            case $out in
+            *"uncommitted/untracked local changes"*) echo "$name: skip, local changes in ${wt:-$repo}" ;;
+            *"diverging changes"*) echo "$name: skip, $branch has commits not on origin" ;;
+            *) echo "$name: gh repo sync failed: ${out%%$'\n'*}"; return 1 ;;
+            esac
+            return 0
+        fi
+        new=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") ||
+            { echo "$name: update failed"; return 1; }
+        if [ "$old" = "$new" ]; then
+            echo "$name: $branch up to date"
+        else
+            echo "$name: $branch ${old:0:7}..${new:0:7} (gh)"
+        fi
     fi
-    new=$(git -C "$repo" rev-parse "refs/heads/$branch")
-    if [ "$old" = "$new" ]; then echo "$name: $branch up to date"; else echo "$name: $branch ${old:0:7}..${new:0:7} (gh)"; fi
 }
 
 for git_dir in "$root"/*/*/.git; do
@@ -67,12 +74,12 @@ for git_dir in "$root"/*/*/.git; do
     repo=${git_dir%/.git}
     name=${repo#"$root"/}
     if [[ $name == csg-*/* ]]; then
-        sync_with_gh "$repo" "$name" || failed=1
+        sync_repo "$repo" "$name" gh || failed=1
     elif branch=$(anon_git -C "$repo" ls-remote --symref origin HEAD 2>/dev/null |
         awk '$1=="ref:" && $3=="HEAD" {sub("^refs/heads/", "", $2); print $2}') && [ -n "$branch" ]; then
-        sync_with_git "$repo" "$name" "$branch" || failed=1
+        sync_repo "$repo" "$name" git "$branch" || failed=1
     else
-        sync_with_gh "$repo" "$name" || failed=1
+        sync_repo "$repo" "$name" gh || failed=1
     fi
 done
 exit "$failed"

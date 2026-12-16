@@ -12,14 +12,25 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "utility" / "sync-src"
 
-# Stands in for gh: logs the directory and arguments of each call, and answers
-# `repo view` with the default branch unless FAKE_GH_FAIL is set.
+# Stands in for gh: logs the directory and arguments of each call, answers `repo view`
+# with the default branch unless FAKE_GH_FAIL is set, and simulates `repo sync`.
 FAKE_GH = """#!/bin/sh
 printf '%s|%s\\n' "$PWD" "$*" >> "$FAKE_GH_LOG"
-if [ "$1 $2" = "repo view" ]; then
+case "$1 $2" in
+"repo view")
     [ -z "${FAKE_GH_FAIL:-}" ] || exit 1
-    echo main
-fi
+    if [ -n "${FAKE_GH_VIEW+x}" ]; then printf '%s\\n' "$FAKE_GH_VIEW"; else echo main; fi
+    ;;
+"repo sync")
+    if [ -n "${FAKE_GH_SYNC_FAIL:-}" ]; then
+        printf '%s\\n' "$FAKE_GH_SYNC_FAIL" >&2
+        exit 1
+    fi
+    if [ -n "${FAKE_GH_TARGET:-}" ]; then
+        git -C "$PWD" merge -q --ff-only "$FAKE_GH_TARGET" || exit 1
+    fi
+    ;;
+esac
 """
 
 
@@ -139,7 +150,63 @@ class GhPath(SyncSrc):
         ])
         self.assertIn("csg-xenserver/tool: main up to date", out)
 
-    def test_unreadable_origin_falls_back_to_gh_and_fails_when_gh_cannot_read_it(self):
+    def test_unreadable_origin_falls_back_to_gh_and_updates_with_it(self):
+        repo = self.clone("acefei/private")
+        tip = self.tip()
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
+
+        code, out = self.run_sync(FAKE_GH_TARGET=tip)
+
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ref(repo), tip)
+        self.assertEqual(self.git("status", "--porcelain", cwd=repo), "")
+        self.assertIn("acefei/private: main ", out)
+        self.assertIn("(gh)", out)
+        self.assertEqual(self.gh_calls(), [
+            f"{repo}|repo view --json defaultBranchRef --jq .defaultBranchRef.name",
+            f"{repo}|repo sync --branch main",
+        ])
+
+    def test_gh_repo_with_local_changes_skips_before_sync(self):
+        repo = self.clone("csg-xenserver/dirty", behind=False)
+        (repo / "a.txt").write_text("edited\n")
+
+        code, out = self.run_sync()
+
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"csg-xenserver/dirty: skip, local changes in {repo}", out)
+        self.assertEqual(self.gh_calls(), [
+            f"{repo}|repo view --json defaultBranchRef --jq .defaultBranchRef.name",
+        ])
+
+    def test_gh_sync_errors_are_mapped(self):
+        repo = self.clone("csg-xenserver/errors", behind=False)
+        cases = (
+            ("refusing to sync due to uncommitted/untracked local changes", 0,
+             f"csg-xenserver/errors: skip, local changes in {repo}"),
+            ("can't sync because there are diverging changes; use `--force`", 0,
+             "csg-xenserver/errors: skip, main has commits not on origin"),
+            ("HTTP 500: server error\nretry later", 1,
+             "csg-xenserver/errors: gh repo sync failed: HTTP 500: server error"),
+        )
+        for message, want_code, want_out in cases:
+            with self.subTest(message=message):
+                self.gh_log.unlink(missing_ok=True)
+                code, out = self.run_sync(FAKE_GH_SYNC_FAIL=message)
+                self.assertEqual(code, want_code, out)
+                self.assertIn(want_out, out)
+                self.assertEqual(len(self.gh_calls()), 2)
+
+    def test_empty_default_branch_from_gh_fails(self):
+        self.clone("csg-xenserver/empty", behind=False)
+
+        code, out = self.run_sync(FAKE_GH_VIEW="")
+
+        self.assertEqual(code, 1, out)
+        self.assertIn("csg-xenserver/empty: gh cannot read the repo; check gh auth status", out)
+        self.assertEqual(len(self.gh_calls()), 1)
+
+    def test_unreadable_origin_fails_when_gh_cannot_read_it(self):
         repo = self.clone("acefei/gone")
         self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
 
