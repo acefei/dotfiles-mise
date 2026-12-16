@@ -69,7 +69,9 @@ tries plain git with credential helpers off first; if git cannot read or sync th
 `gh repo sync`, which brings its own GitHub login. A repo neither git nor gh can read is skipped. It updates a
 checked-out branch through the worktree that has it, stashing uncommitted changes before the fast-forward and
 restoring them afterwards; a branch with commits not on origin is skipped. It exits 1 when syncing fails or a
-stash restore conflicts, in which case the stash is kept. Run it by hand as `secrets exec -- sync-src`.
+stash restore conflicts, in which case the stash is kept. Failed repos are appended with timestamps to
+`~/.local/state/sync-src/failures.log` (override with `SYNC_SRC_FAIL_LOG`). Run it by hand as
+`secrets exec -- sync-src`.
 
 `config/mise/tools.toml` declares the schedule, daily at 09:00, and `setup_sync_schedule` applies it with
 `mise bootstrap`. The job runs `secrets exec -- sync-src`, because without the environment's `GITHUB_TOKEN`, gh

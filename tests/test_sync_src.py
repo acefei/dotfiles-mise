@@ -45,8 +45,10 @@ class SyncSrc(unittest.TestCase):
         (fake_bin / "gh").write_text(FAKE_GH)
         (fake_bin / "gh").chmod(0o755)
         self.gh_log = self.base / "gh.log"
+        self.fail_log = self.base / ".local" / "state" / "sync-src" / "failures.log"
         self.env = {
             **os.environ,
+            "HOME": str(self.base),
             "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
             "FAKE_GH_LOG": str(self.gh_log),
             "GIT_CONFIG_GLOBAL": os.devnull,
@@ -255,6 +257,30 @@ class GhPath(SyncSrc):
         self.assertEqual(code, 1, out)
         self.assertIn("private-org/empty: gh returned no default branch", out)
         self.assertEqual(len(self.gh_calls()), 1)
+
+    def test_failures_are_appended_to_home_log(self):
+        repo = self.clone("private-org/broken", behind=False)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
+        self.fail_log.parent.mkdir(parents=True)
+        self.fail_log.write_text("previous entry\n")
+
+        code, out = self.run_sync(FAKE_GH_SYNC_FAIL="HTTP 500: server error\nretry later")
+
+        self.assertEqual(code, 1, out)
+        lines = self.fail_log.read_text().splitlines()
+        self.assertEqual(lines[0], "previous entry")
+        self.assertRegex(
+            lines[1],
+            r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} private-org/broken: gh repo sync failed: HTTP 500: server error$",
+        )
+
+    def test_successful_sync_does_not_create_failure_log(self):
+        self.clone("acefei/ok")
+
+        code, out = self.run_sync()
+
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.fail_log.exists())
 
     def test_unreadable_origin_skips_when_gh_cannot_read_it(self):
         repo = self.clone("acefei/gone")

@@ -3,12 +3,21 @@
 # Plain git with no credentials is tried first; repos git cannot read or sync fall back to
 # `gh repo sync`, which brings its own GitHub login. A repo neither can read is skipped.
 # Uncommitted changes are stashed and restored around fast-forwards; diverged branches are skipped.
+# Failures are appended to ~/.local/state/sync-src/failures.log (override: SYNC_SRC_FAIL_LOG).
 # setup-dotfiles runs it daily (docs/tools-and-tasks.md).
 set -uo pipefail
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}
 
 root=${1:-"$HOME/src"}
+fail_log=${SYNC_SRC_FAIL_LOG:-"$HOME/.local/state/sync-src/failures.log"}
 failed=0
+
+# Report a failed repo on stdout and append it to the failure log.
+fail() {
+    echo "$1"
+    mkdir -p "$(dirname "$fail_log")" 2>/dev/null || return 0
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >>"$fail_log" 2>/dev/null || true
+}
 
 # Every credential helper off, so a public repo never receives a token.
 anon_git() {
@@ -32,47 +41,55 @@ autostash_pop() {
 
 # Sync one repo. $3 is the transport: git with the branch in $4, or gh (discover via gh).
 sync_repo() {
-    local repo=$1 name=$2 mode=$3 branch=${4:-} wt old new out stashed=0 status=0 msg=""
+    local repo=$1 name=$2 mode=$3 branch=${4:-} wt old new out err="" stash_err="" stashed=0 status=0 msg=""
     if [ "$mode" = git ]; then
-        anon_git -C "$repo" fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
-            { echo "$name: fetch failed"; return 1; }
+        if ! err=$(anon_git -C "$repo" fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>&1); then
+            fail "$name: fetch failed${err:+: ${err%%$'\n'*}}"
+            return 1
+        fi
     else
         if ! branch=$(cd "$repo" && gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null); then
             echo "$name: skip, neither git nor gh can read the repo"
             return 0
         fi
-        [ -n "$branch" ] || { echo "$name: gh returned no default branch"; return 1; }
+        [ -n "$branch" ] || { fail "$name: gh returned no default branch"; return 1; }
     fi
     old=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") ||
         { echo "$name: skip, no local $branch"; return 0; }
     wt=$(worktree_of "$repo" "$branch")
     if [ "$mode" = git ]; then
         new=$(git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$branch") ||
-            { echo "$name: origin/$branch missing after fetch"; return 1; }
+            { fail "$name: origin/$branch missing after fetch"; return 1; }
         [ "$old" != "$new" ] || { echo "$name: $branch up to date"; return 0; }
         git -C "$repo" merge-base --is-ancestor "$old" "$new" ||
             { echo "$name: skip, $branch has commits not on origin"; return 0; }
         if [ -n "$wt" ] && [ -n "$(git -C "$wt" status --porcelain)" ]; then
-            autostash_push "$wt" || { echo "$name: stash failed"; return 1; }
+            if ! err=$(autostash_push "$wt" 2>&1); then
+                fail "$name: stash failed${err:+: ${err%%$'\n'*}}"
+                return 1
+            fi
             stashed=1
         fi
         if [ -z "$wt" ]; then
-            git -C "$repo" update-ref -m "sync-src: fast-forward" "refs/heads/$branch" "$new" "$old"
+            err=$(git -C "$repo" update-ref -m "sync-src: fast-forward" "refs/heads/$branch" "$new" "$old" 2>&1)
         else
-            git -C "$wt" merge -q --ff-only "$new"
+            err=$(git -C "$wt" merge -q --ff-only "$new" 2>&1)
         fi
         status=$?
-        if [ "$stashed" = 1 ] && ! autostash_pop "$wt"; then
-            echo "$name: stash restore failed; changes kept in the stash"
+        if [ "$stashed" = 1 ] && ! stash_err=$(autostash_pop "$wt" 2>&1); then
+            fail "$name: stash restore failed; changes kept in the stash${stash_err:+: ${stash_err%%$'\n'*}}"
             return 1
         fi
-        [ "$status" -eq 0 ] || { echo "$name: update failed"; return 1; }
+        [ "$status" -eq 0 ] || { fail "$name: update failed${err:+: ${err%%$'\n'*}}"; return 1; }
         echo "$name: $branch ${old:0:7}..${new:0:7} (git)"
     else
         # Run where the branch is checked out: from another worktree, gh moves the ref under it.
         local target=${wt:-$repo}
         if [ -n "$(git -C "$target" status --porcelain)" ]; then
-            autostash_push "$target" || { echo "$name: stash failed"; return 1; }
+            if ! err=$(autostash_push "$target" 2>&1); then
+                fail "$name: stash failed${err:+: ${err%%$'\n'*}}"
+                return 1
+            fi
             stashed=1
         fi
         if out=$(cd "$target" && gh repo sync --branch "$branch" 2>&1); then
@@ -91,11 +108,15 @@ sync_repo() {
             *) msg="$name: gh repo sync failed: ${out%%$'\n'*}"; status=1 ;;
             esac
         fi
-        if [ "$stashed" = 1 ] && ! autostash_pop "$target"; then
-            echo "$name: stash restore failed; changes kept in the stash"
+        if [ "$stashed" = 1 ] && ! stash_err=$(autostash_pop "$target" 2>&1); then
+            fail "$name: stash restore failed; changes kept in the stash${stash_err:+: ${stash_err%%$'\n'*}}"
             return 1
         fi
-        echo "$msg"
+        if [ "$status" -ne 0 ]; then
+            fail "$msg"
+        else
+            echo "$msg"
+        fi
         return "$status"
     fi
 }
