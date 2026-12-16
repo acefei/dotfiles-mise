@@ -3,13 +3,13 @@
 # Plain git with no credentials is tried first; repos git cannot read or sync fall back to
 # `gh repo sync`, which brings its own GitHub login. A repo neither can read is skipped.
 # Uncommitted changes are stashed and restored around fast-forwards; diverged branches are skipped.
-# Failures are appended to ~/.local/state/sync-src/failures.log (override: SYNC_SRC_FAIL_LOG).
+# Failures are appended to ~/sync-src-failures.log (override: SYNC_SRC_FAIL_LOG).
 # setup-dotfiles runs it daily (docs/tools-and-tasks.md).
 set -uo pipefail
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}
 
 root=${1:-"$HOME/src"}
-fail_log=${SYNC_SRC_FAIL_LOG:-"$HOME/.local/state/sync-src/failures.log"}
+fail_log=${SYNC_SRC_FAIL_LOG:-"$HOME/sync-src-failures.log"}
 failed=0
 
 # Report a failed repo on stdout and append it to the failure log.

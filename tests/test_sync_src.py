@@ -45,7 +45,7 @@ class SyncSrc(unittest.TestCase):
         (fake_bin / "gh").write_text(FAKE_GH)
         (fake_bin / "gh").chmod(0o755)
         self.gh_log = self.base / "gh.log"
-        self.fail_log = self.base / ".local" / "state" / "sync-src" / "failures.log"
+        self.fail_log = self.base / "sync-src-failures.log"
         self.env = {
             **os.environ,
             "HOME": str(self.base),
@@ -261,7 +261,6 @@ class GhPath(SyncSrc):
     def test_failures_are_appended_to_home_log(self):
         repo = self.clone("private-org/broken", behind=False)
         self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
-        self.fail_log.parent.mkdir(parents=True)
         self.fail_log.write_text("previous entry\n")
 
         code, out = self.run_sync(FAKE_GH_SYNC_FAIL="HTTP 500: server error\nretry later")
