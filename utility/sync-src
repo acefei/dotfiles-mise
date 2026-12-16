@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fast-forward the default branch of every clone under ~/src/<owner>/<repo> (or the root given).
-# csg-* owners are private, so they go straight to `gh repo sync`, which brings its own GitHub
-# login. Any other repo git can read with no credentials syncs with plain git, the rest with gh.
+# Plain git with no credentials is tried first; repos git cannot read or sync fall back to
+# `gh repo sync`, which brings its own GitHub login. A repo neither can read is skipped.
 # Dirty or diverged branches are skipped. setup-dotfiles runs it daily (docs/tools-and-tasks.md).
 set -uo pipefail
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}
@@ -27,10 +27,11 @@ sync_repo() {
         anon_git -C "$repo" fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
             { echo "$name: fetch failed"; return 1; }
     else
-        branch=$(cd "$repo" && gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null) ||
-            branch=""
-        [ -n "$branch" ] ||
-            { echo "$name: gh cannot read the repo; check gh auth status"; return 1; }
+        if ! branch=$(cd "$repo" && gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null); then
+            echo "$name: skip, neither git nor gh can read the repo"
+            return 0
+        fi
+        [ -n "$branch" ] || { echo "$name: gh returned no default branch"; return 1; }
     fi
     old=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") ||
         { echo "$name: skip, no local $branch"; return 0; }
@@ -73,13 +74,11 @@ for git_dir in "$root"/*/*/.git; do
     [ -d "$git_dir" ] || continue
     repo=${git_dir%/.git}
     name=${repo#"$root"/}
-    if [[ $name == csg-*/* ]]; then
-        sync_repo "$repo" "$name" gh || failed=1
-    elif branch=$(anon_git -C "$repo" ls-remote --symref origin HEAD 2>/dev/null |
-        awk '$1=="ref:" && $3=="HEAD" {sub("^refs/heads/", "", $2); print $2}') && [ -n "$branch" ]; then
-        sync_repo "$repo" "$name" git "$branch" || failed=1
-    else
-        sync_repo "$repo" "$name" gh || failed=1
+    if branch=$(anon_git -C "$repo" ls-remote --symref origin HEAD 2>/dev/null |
+        awk '$1=="ref:" && $3=="HEAD" {sub("^refs/heads/", "", $2); print $2}') && [ -n "$branch" ] &&
+        sync_repo "$repo" "$name" git "$branch"; then
+        continue
     fi
+    sync_repo "$repo" "$name" gh || failed=1
 done
 exit "$failed"

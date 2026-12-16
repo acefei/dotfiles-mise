@@ -134,12 +134,12 @@ class GitPath(SyncSrc):
 
 
 class GhPath(SyncSrc):
-    def test_csg_owner_syncs_with_gh_from_the_worktree_holding_the_branch(self):
-        # The origin is readable without credentials, so only the owner sends it to gh.
-        repo = self.clone("csg-xenserver/tool", behind=False)
+    def test_private_origin_syncs_with_gh_from_the_worktree_holding_the_branch(self):
+        repo = self.clone("private-org/tool", behind=False)
         self.git("switch", "-qc", "feat", cwd=repo)
         main_wt = repo / ".git-worktree" / "main"
         self.git("worktree", "add", "-q", str(main_wt), "main", cwd=repo)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
 
         code, out = self.run_sync()
 
@@ -148,7 +148,7 @@ class GhPath(SyncSrc):
             f"{repo}|repo view --json defaultBranchRef --jq .defaultBranchRef.name",
             f"{main_wt}|repo sync --branch main",
         ])
-        self.assertIn("csg-xenserver/tool: main up to date", out)
+        self.assertIn("private-org/tool: main up to date", out)
 
     def test_unreadable_origin_falls_back_to_gh_and_updates_with_it(self):
         repo = self.clone("acefei/private")
@@ -168,26 +168,28 @@ class GhPath(SyncSrc):
         ])
 
     def test_gh_repo_with_local_changes_skips_before_sync(self):
-        repo = self.clone("csg-xenserver/dirty", behind=False)
+        repo = self.clone("private-org/dirty", behind=False)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
         (repo / "a.txt").write_text("edited\n")
 
         code, out = self.run_sync()
 
         self.assertEqual(code, 0, out)
-        self.assertIn(f"csg-xenserver/dirty: skip, local changes in {repo}", out)
+        self.assertIn(f"private-org/dirty: skip, local changes in {repo}", out)
         self.assertEqual(self.gh_calls(), [
             f"{repo}|repo view --json defaultBranchRef --jq .defaultBranchRef.name",
         ])
 
     def test_gh_sync_errors_are_mapped(self):
-        repo = self.clone("csg-xenserver/errors", behind=False)
+        repo = self.clone("private-org/errors", behind=False)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
         cases = (
             ("refusing to sync due to uncommitted/untracked local changes", 0,
-             f"csg-xenserver/errors: skip, local changes in {repo}"),
+             f"private-org/errors: skip, local changes in {repo}"),
             ("can't sync because there are diverging changes; use `--force`", 0,
-             "csg-xenserver/errors: skip, main has commits not on origin"),
+             "private-org/errors: skip, main has commits not on origin"),
             ("HTTP 500: server error\nretry later", 1,
-             "csg-xenserver/errors: gh repo sync failed: HTTP 500: server error"),
+             "private-org/errors: gh repo sync failed: HTTP 500: server error"),
         )
         for message, want_code, want_out in cases:
             with self.subTest(message=message):
@@ -198,22 +200,23 @@ class GhPath(SyncSrc):
                 self.assertEqual(len(self.gh_calls()), 2)
 
     def test_empty_default_branch_from_gh_fails(self):
-        self.clone("csg-xenserver/empty", behind=False)
+        repo = self.clone("private-org/empty", behind=False)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
 
         code, out = self.run_sync(FAKE_GH_VIEW="")
 
         self.assertEqual(code, 1, out)
-        self.assertIn("csg-xenserver/empty: gh cannot read the repo; check gh auth status", out)
+        self.assertIn("private-org/empty: gh returned no default branch", out)
         self.assertEqual(len(self.gh_calls()), 1)
 
-    def test_unreadable_origin_fails_when_gh_cannot_read_it(self):
+    def test_unreadable_origin_skips_when_gh_cannot_read_it(self):
         repo = self.clone("acefei/gone")
         self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
 
         code, out = self.run_sync(FAKE_GH_FAIL="1")
 
-        self.assertEqual(code, 1, out)
-        self.assertIn("acefei/gone: gh cannot read the repo; check gh auth status", out)
+        self.assertEqual(code, 0, out)
+        self.assertIn("acefei/gone: skip, neither git nor gh can read the repo", out)
         self.assertEqual(len(self.gh_calls()), 1)
 
 

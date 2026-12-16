@@ -64,12 +64,11 @@ install -m 644 "$MISE_PROJECT_ROOT/config/foo/foo.conf" "$HOME/.foo.conf"
 
 ## Daily repo sync
 
-`sync-src` (in `utility/`) fast-forwards the default branch of every clone under `~/src/<owner>/<repo>`. A
-`csg-*` owner is private, so it goes straight to `gh repo sync`, which brings its own GitHub login. Any other
-repo that git can read with no credentials syncs with plain git, and the rest with `gh repo sync`. It updates a
+`sync-src` (in `utility/`) fast-forwards the default branch of every clone under `~/src/<owner>/<repo>`. It
+tries plain git with credential helpers off first; if git cannot read or sync the repo, it falls back to
+`gh repo sync`, which brings its own GitHub login. A repo neither git nor gh can read is skipped. It updates a
 checked-out branch through the worktree that has it, and skips a branch with local changes or with commits not
-on origin. It exits 1 when a fetch, update or `gh repo sync` fails, or when gh cannot read a repo. Run it by
-hand as `secrets exec -- sync-src`.
+on origin. It exits 1 when syncing fails. Run it by hand as `secrets exec -- sync-src`.
 
 `config/mise/tools.toml` declares the schedule, daily at 09:00, and `setup_sync_schedule` applies it with
 `mise bootstrap`. The job runs `secrets exec -- sync-src`, because without the environment's `GITHUB_TOKEN`, gh
