@@ -18,8 +18,9 @@ calls, `grilling` and `domain-modeling`, are installed, unpinned, from the defau
 so it installs globally into `~/.agents/skills`, linked into `~/.claude/skills`. Copilot and Pi read
 `~/.agents/skills` too, so all three agents share one copy. Herdr is shared the same way.
 
-[Anthropic's `skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) is shared the
-same way, unpinned, from the default branch. It creates, evaluates and tunes skills; its description-tuning loop runs
+[Anthropic's `skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) is installed for
+Claude Code, Pi and Trae, unpinned, from the default branch. Claude Code and Pi share the copy in `~/.agents/skills`;
+Trae gets its own copy in `~/.trae/skills`. It creates, evaluates and tunes skills; its description-tuning loop runs
 `claude -p`, so that part needs Claude Code.
 
 Pi installs Accelerator's core and dev skills directly from the default branch, not from a marketplace.

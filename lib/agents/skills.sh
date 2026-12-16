@@ -13,7 +13,7 @@ SKILL_SETS=(
     # Only Matt's grill-with-docs and the two skills it calls, not his whole collection.
     "claude-code,pi $MATT_SKILLS_TREE grill-with-docs grilling domain-modeling"
     # Anthropic's skill-creator writes, evaluates and tunes skills. It bundles its scripts and needs no other skill.
-    "claude-code,pi $ANTHROPIC_SKILLS_TREE skill-creator"
+    "claude-code,pi,trae $ANTHROPIC_SKILLS_TREE skill-creator"
     "pi acefei/agent-accelerator *"
 )
 
