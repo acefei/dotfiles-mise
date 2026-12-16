@@ -24,6 +24,10 @@ Copilot reads skills from `~/.agents/skills` and `~/.copilot/skills`, so the sta
 Setup registers the shared marketplaces and installs their plugins with Copilot's own CLI.
 Run `copilot plugin list` to inspect them.
 
+The seed turns on plugin auto-update for the `agent-accelerator` marketplace (`autoUpdate: true` in
+`extraKnownMarketplaces`): each new session updates its plugins, so new skills appear without
+`copilot plugin update`. An existing `settings.json` is kept, so add the key there by hand.
+
 Copilot writes `config.json` itself; this repo never touches it. A token in the environment takes precedence over a
 stored login: `COPILOT_GITHUB_TOKEN`, then `GH_TOKEN`, then `GITHUB_TOKEN` (`copilot help environment`). A
 `GITHUB_TOKEN` that `cpc` takes from the secrets store is used only when neither higher-priority variable is set.
