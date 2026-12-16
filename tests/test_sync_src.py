@@ -117,20 +117,49 @@ class GitPath(SyncSrc):
         self.assertIn("acefei/linked: main ", out)
         self.assertEqual(self.gh_calls(), [])
 
-    def test_leaves_dirty_and_diverged_branches_alone(self):
+    def test_stashes_and_restores_dirty_branch_then_skips_diverged(self):
         dirty = self.clone("acefei/dirty")
         (dirty / "a.txt").write_text("edited\n")
+        (dirty / "new.txt").write_text("untracked\n")
         diverged = self.clone("acefei/diverged")
         self.git("commit", "-q", "--allow-empty", "-m", "local", cwd=diverged)
-        before = {repo: self.ref(repo) for repo in (dirty, diverged)}
+        before_diverged = self.ref(diverged)
 
         code, out = self.run_sync()
 
         self.assertEqual(code, 0, out)
-        self.assertEqual({repo: self.ref(repo) for repo in before}, before)
+        self.assertEqual(self.ref(dirty), self.tip())
         self.assertEqual((dirty / "a.txt").read_text(), "edited\n")
-        self.assertIn(f"acefei/dirty: skip, local changes in {dirty}", out)
+        self.assertEqual((dirty / "new.txt").read_text(), "untracked\n")
+        self.assertIn("acefei/dirty: main ", out)
+        self.assertIn("(git)", out)
+        self.assertEqual(self.ref(diverged), before_diverged)
         self.assertIn("acefei/diverged: skip, main has commits not on origin", out)
+
+    def test_keeps_staged_changes_staged_after_sync(self):
+        repo = self.clone("acefei/staged")
+        (repo / "a.txt").write_text("staged\n")
+        self.git("add", "a.txt", cwd=repo)
+
+        code, out = self.run_sync()
+
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ref(repo), self.tip())
+        self.assertEqual(self.git("diff", "--cached", "--name-only", cwd=repo), "a.txt")
+
+    def test_keeps_stash_when_restore_conflicts(self):
+        repo = self.clone("acefei/conflict")
+        seed = self.base / "seed-main"
+        (seed / "a.txt").write_text("remote\n")
+        self.git("commit", "-q", "-am", "three", cwd=seed)
+        self.git("push", "-q", str(self.origin("main")), "main", cwd=seed)
+        (repo / "a.txt").write_text("local\n")
+
+        code, out = self.run_sync()
+
+        self.assertEqual(code, 1, out)
+        self.assertIn("acefei/conflict: stash restore failed; changes kept in the stash", out)
+        self.assertNotEqual(self.git("stash", "list", cwd=repo), "")
 
 
 class GhPath(SyncSrc):
@@ -167,18 +196,36 @@ class GhPath(SyncSrc):
             f"{repo}|repo sync --branch main",
         ])
 
-    def test_gh_repo_with_local_changes_skips_before_sync(self):
-        repo = self.clone("private-org/dirty", behind=False)
+    def test_gh_repo_with_local_changes_stashes_and_restores(self):
+        repo = self.clone("private-org/dirty")
+        tip = self.tip()
         self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
         (repo / "a.txt").write_text("edited\n")
 
-        code, out = self.run_sync()
+        code, out = self.run_sync(FAKE_GH_TARGET=tip)
 
         self.assertEqual(code, 0, out)
-        self.assertIn(f"private-org/dirty: skip, local changes in {repo}", out)
+        self.assertEqual(self.ref(repo), tip)
+        self.assertEqual((repo / "a.txt").read_text(), "edited\n")
+        self.assertIn("private-org/dirty: main ", out)
+        self.assertIn("(gh)", out)
         self.assertEqual(self.gh_calls(), [
             f"{repo}|repo view --json defaultBranchRef --jq .defaultBranchRef.name",
+            f"{repo}|repo sync --branch main",
         ])
+
+    def test_gh_diverged_keeps_local_changes(self):
+        repo = self.clone("private-org/diverged", behind=False)
+        self.git("remote", "set-url", "origin", str(self.base / "missing.git"), cwd=repo)
+        (repo / "a.txt").write_text("edited\n")
+
+        code, out = self.run_sync(
+            FAKE_GH_SYNC_FAIL="can't sync because there are diverging changes; use `--force`")
+
+        self.assertEqual(code, 0, out)
+        self.assertEqual((repo / "a.txt").read_text(), "edited\n")
+        self.assertIn("private-org/diverged: skip, main has commits not on origin", out)
+        self.assertEqual(len(self.gh_calls()), 2)
 
     def test_gh_sync_errors_are_mapped(self):
         repo = self.clone("private-org/errors", behind=False)
