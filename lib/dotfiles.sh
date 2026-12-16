@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Steps of the setup-dotfiles task: the utility scripts, and the git, tmux and vim config.
+# Steps of the setup-dotfiles task: the utility scripts, the git, tmux and vim config, and the
+# daily sync-src job.
 
 setup_utility() {
     install -d "$HOME/.local/bin"
@@ -37,4 +38,18 @@ setup_vim() {
     link_config "$MISE_PROJECT_ROOT/config/vim/vimrc" "$HOME/.vimrc"
 
     "$MISE_PROJECT_ROOT/config/vim/plug_installer"
+}
+
+# Load the daily sync-src job declared in config/mise/tools.toml. Not in CI: a runner has
+# no ~/src clones to sync, and Linux containers have no systemd user manager.
+setup_sync_schedule() {
+    if [[ "${CI:-}" == "true" || "${CI:-}" == "1" ]]; then
+        echo "CI: the daily sync-src job is not scheduled"
+        return 0
+    fi
+    case "$(uname -s)" in
+        Darwin) mise bootstrap macos launchd-agents apply --yes ;;
+        Linux) mise bootstrap linux systemd-units apply --yes ;;
+        *) echo "No scheduler for $(uname -s): run sync-src by hand" ;;
+    esac
 }

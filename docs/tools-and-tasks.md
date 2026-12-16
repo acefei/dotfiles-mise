@@ -47,7 +47,7 @@ exits 1.
 | --- | --- | --- |
 | `bootstrap` | Runs the three tasks of the tree above. It is defined in `mise.toml`; the others are scripts in `.mise/tasks/` | `setup-shell`, `setup-dotfiles`, `setup-agents` |
 | `setup-shell` | Steps in `lib/shell.sh`. `setup_bash` builds bash 5+ into `~/.local` only when neither the bash on the PATH nor `~/.local/bin/bash` is version 5 or newer (macOS), and adds one `source` line for `shell/profile` to `~/.bash_profile` and `~/.bashrc`. `setup_completions` builds `bash-completion` into `~/.local` when it is missing, downloads the git completion and `git-prompt.sh` for your git version, and writes the completions of `fzf`, `mise` and `gh` | None |
-| `setup-dotfiles` | Steps in `lib/dotfiles.sh`. `setup_utility` links every script of `utility/` into `~/.local/bin`, among them the agent commands `ccc`, `cpc` and `pic` (see [agent-commands.md](agent-commands.md)). `setup_git` links `~/.gitignore_global` and adds an `[include]` of the repo `gitconfig` to `~/.gitconfig` once (see [config-strategy.md](config-strategy.md)). `setup_tmux` links `~/.tmux.conf` and installs the `tpm` plugins. `setup_vim` links `~/.vimrc` and installs the plugins | None |
+| `setup-dotfiles` | Steps in `lib/dotfiles.sh`. `setup_utility` links every script of `utility/` into `~/.local/bin`, among them the agent commands `ccc`, `cpc` and `pic` (see [agent-commands.md](agent-commands.md)). `setup_git` links `~/.gitignore_global` and adds an `[include]` of the repo `gitconfig` to `~/.gitconfig` once (see [config-strategy.md](config-strategy.md)). `setup_tmux` links `~/.tmux.conf` and installs the `tpm` plugins. `setup_vim` links `~/.vimrc` and installs the plugins. `setup_sync_schedule` loads the daily `sync-src` job, except in CI (see [Daily repo sync](#daily-repo-sync)) | None |
 | `setup-secrets` | Stores `NVIDIA_API_KEY` in the secrets store. In CI it does nothing, because the key stays in the environment; without a terminal, or when the key is already stored, it skips (see [the NVIDIA API key](pi.md#nvidia-api-key)) | `setup-dotfiles` |
 | `setup-agents` | Steps in `lib/agents/`: VSCode, Claude Code, Copilot CLI, Pi, Herdr and skills, then it reports each step that failed (see the README). The Herdr step copies the Herdr config once, checks it, installs the Herdr integration for Pi (see [herdr.md](herdr.md)). The skills step ends with the duplicate-skill audit, which reports duplicates and removes nothing (see [skills.md](skills.md)) | `setup-secrets` |
 
@@ -61,3 +61,22 @@ set -euo pipefail
 
 install -m 644 "$MISE_PROJECT_ROOT/config/foo/foo.conf" "$HOME/.foo.conf"
 ```
+
+## Daily repo sync
+
+`sync-src` (in `utility/`) fast-forwards the default branch of every clone under `~/src/<owner>/<repo>`. A
+`csg-*` owner is private, so it goes straight to `gh repo sync`, which brings its own GitHub login. Any other
+repo that git can read with no credentials syncs with plain git, and the rest with `gh repo sync`. It updates a
+checked-out branch through the worktree that has it, and skips a branch with local changes or with commits not
+on origin. It exits 1 when a fetch fails or gh cannot read a repo. Run it by hand as `secrets exec -- sync-src`.
+
+`config/mise/tools.toml` declares the schedule, daily at 09:00, and `setup_sync_schedule` applies it with
+`mise bootstrap`. The job runs `secrets exec -- sync-src`, because without the environment's `GITHUB_TOKEN`, gh
+uses its keyring account, which may not see the private repos.
+
+| | Inspect | Turn off |
+| --- | --- | --- |
+| macOS | `mise bootstrap macos launchd-agents status`; log: `~/Library/Logs/sync-src.log` | `launchctl bootout gui/$(id -u)/dev.mise.sync-src`, then remove `~/Library/LaunchAgents/dev.mise.sync-src.plist` |
+| Linux | `systemctl --user list-timers dev.mise.sync-src-daily.timer`; log: `journalctl --user -u dev.mise.sync-src` | `systemctl --user disable --now dev.mise.sync-src-daily.timer` |
+
+`setup-dotfiles` loads the job again. To stop it for good, delete its sections from `config/mise/tools.toml` first.

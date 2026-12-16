@@ -45,3 +45,28 @@ yq        = "latest"
 [env]
 PATH   = "{{env.HOME}}/.local/bin:{{env.PATH}}"
 EDITOR = "vi"
+
+# Daily `sync-src` at 09:00 (docs/tools-and-tasks.md). mise writes these only when
+# setup-dotfiles runs `mise bootstrap ... apply`. A scheduled job gets neither your
+# shell's PATH nor its secrets, hence the explicit PATH and `secrets exec`.
+[bootstrap.macos.launchd.agents.sync-src]
+program = "/bin/sh"
+args = ["-c", "date; exec secrets exec -- sync-src"]
+environment = { PATH = "{{env.HOME}}/.local/bin:{{env.HOME}}/.local/share/mise/shims:/usr/bin:/bin" }
+start_calendar_interval = { hour = 9, minute = 0 }
+process_type = "Background"
+stdout_path = "~/Library/Logs/sync-src.log"
+stderr_path = "~/Library/Logs/sync-src.log"
+
+[bootstrap.linux.systemd.units.sync-src]
+description = "Fast-forward the default branch of each ~/src clone"
+type = "oneshot"
+exec_start = "~/.local/bin/secrets exec -- sync-src"
+environment = { PATH = "{{env.HOME}}/.local/bin:{{env.HOME}}/.local/share/mise/shims:/usr/bin:/bin" }
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.sync-src-daily]
+on_calendar = "*-*-* 09:00:00"
+persistent = true
+unit = "sync-src"
