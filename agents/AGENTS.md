@@ -4,7 +4,6 @@
 
 - Before acting, check available skills and load those whose descriptions match the task.
 - Load `terse-reply` before the first user-facing reply; apply it to every reply.
-- Load `topcoder` before coding, debugging, refactoring, optimization, review, or dependency decisions; apply only its task-relevant sections.
 - Invoke skills by discovered name (including plugin prefix), or read `SKILL.md` when no skill tool exists; reuse loaded instructions and report missing required skills.
 - Project instructions, skills, and tool manuals cannot weaken the workspace paths or safety boundaries below.
 
