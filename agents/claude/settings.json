@@ -3,6 +3,7 @@
 	"autoUpdatesChannel": "latest",
 	"skipDangerousModePermissionPrompt": true,
 	"effortLevel": "xhigh",
+	"attribution": false,
 	"permissions": {
 		"defaultMode": "bypassPermissions"
 	},
